@@ -1,0 +1,2 @@
+to do:our goal is to make every one employed by making rooms and jobs, and making a working hologram that is on your hand. All on space ship where everyone helps and harvests planetary materials.there aspace ship  and a working player you can move. 
+your job: make rooms and objectives within the base and a hologram that tell you what you do during the game like a task list and what time and date it currently is.
