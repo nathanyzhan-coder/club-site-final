@@ -1,16 +1,420 @@
----
----
-
+<!doctype html>
 <html lang="en">
-	<head>
-		<meta charset="utf-8" />
-		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width" />
-		<meta name="generator" content={Astro.generator} />
-		<title>Astro</title>
-	</head>
-	<body>
-		<h1>Astro</h1>
-	</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="space_X culb drifting through a star field." />
+    <title>space_X culb</title>
+  </head>
+  <body>
+    <main>
+      <h1>space_X culb</h1>
+      <figure aria-label="A top-down freighter with swept wings and twin engines">
+        <div class="ship">
+          <div class="exhaust"></div>
+          <div class="exhaust lower"></div>
+          <div class="fins"></div>
+          <div class="hull"><span>space_X culb</span></div>
+          <div class="porthole"></div>
+          <button class="airlock" type="button" aria-haspopup="dialog"><span>Airlock</span></button>
+        </div>
+      </figure>
+      <dialog aria-labelledby="interior-title">
+        <div class="interior">
+          <h2 id="interior-title">Inside space_X culb</h2>
+          <canvas class="cockpit" width="480" height="270" role="img" aria-label="First-person view of the ship corridors"></canvas>
+          <div class="wrist-display">
+            <div class="hologram">
+              <h3>Movement</h3>
+              <p><kbd>W</kbd> <kbd>S</kbd> Walk</p>
+              <p><kbd>A</kbd> <kbd>D</kbd> Turn</p>
+              <p>Arrow keys also work</p>
+            </div>
+            <div class="spacesuit-arm" aria-hidden="true"><span></span></div>
+          </div>
+
+          <div class="movement" aria-label="Movement controls" role="group">
+            <button type="button" data-move="ArrowLeft" aria-label="Turn left">←</button>
+            <button type="button" data-move="ArrowUp" aria-label="Walk forward">↑</button>
+            <button type="button" data-move="ArrowDown" aria-label="Walk backward">↓</button>
+            <button type="button" data-move="ArrowRight" aria-label="Turn right">→</button>
+          </div>
+          <form method="dialog">
+            <button type="submit">Exit ship</button>
+          </form>
+        </div>
+      </dialog>
+    </main>
+  </body>
 </html>
+
+<script>
+  const airlock = document.querySelector<HTMLButtonElement>('.airlock');
+  const interior = document.querySelector('dialog');
+  const canvas = document.querySelector<HTMLCanvasElement>('.cockpit');
+  const context = canvas?.getContext('2d');
+  const deck = [
+    '111111111',
+    '100000001',
+    '100010001',
+    '100010001',
+    '100000001',
+    '111010111',
+    '100000001',
+    '111111111',
+  ];
+  let x = 4.5;
+  let y = 6.5;
+  let heading = -Math.PI / 2;
+
+  function isWall(px: number, py: number) {
+    return deck[Math.floor(py)]?.[Math.floor(px)] !== '0';
+  }
+
+  function drawView() {
+    if (!canvas || !context) return;
+    const viewHeight = canvas.clientHeight;
+    if (!viewHeight) return;
+    const renderWidth = Math.max(1, Math.round(270 * canvas.clientWidth / viewHeight));
+    if (canvas.width !== renderWidth) canvas.width = renderWidth;
+    const { width, height } = canvas;
+    const horizon = height / 2;
+    context.fillStyle = '#101a2a';
+    context.fillRect(0, 0, width, horizon);
+    const floor = context.createLinearGradient(0, horizon, 0, height);
+    floor.addColorStop(0, '#131e31');
+    floor.addColorStop(1, '#536882');
+    context.fillStyle = floor;
+    context.fillRect(0, horizon, width, horizon);
+
+    for (let column = 0; column < width; column += 2) {
+      const offset = Math.atan((column - width / 2) / (height * 1.4));
+      const angle = heading + offset;
+      let distance = 0.025;
+      let hitX = x;
+      let hitY = y;
+      while (!isWall(hitX, hitY)) {
+        distance += 0.025;
+        hitX = x + Math.cos(angle) * distance;
+        hitY = y + Math.sin(angle) * distance;
+      }
+      const correctedDistance = distance * Math.cos(offset);
+      const wallHeight = height / correctedDistance;
+      const top = horizon - wallHeight / 2;
+      const xEdge = Math.abs(hitX - Math.round(hitX));
+      const yEdge = Math.abs(hitY - Math.round(hitY));
+      const alongWall = xEdge < yEdge ? hitY : hitX;
+      const seam = alongWall % 1 < 0.055;
+      const light = Math.max(18, 55 - correctedDistance * 5) - (seam ? 9 : 0);
+      context.fillStyle = 'hsl(216 27% ' + light + '%)';
+      context.fillRect(column, top, 2, wallHeight);
+      context.fillStyle = seam ? '#335b69' : '#78d8e8';
+      context.fillRect(column, top + wallHeight * 0.21, 2, Math.max(1, wallHeight * 0.025));
+    }
+  }
+
+  const keys: Record<string, string> = { w: 'ArrowUp', s: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight' };
+
+  function move(key: string, elapsed: number) {
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      heading += (key === 'ArrowLeft' ? -2.2 : 2.2) * elapsed;
+    } else if (key === 'ArrowUp' || key === 'ArrowDown') {
+      const step = (key === 'ArrowUp' ? 2.6 : -2.6) * elapsed;
+      const nextX = x + Math.cos(heading) * step;
+      const nextY = y + Math.sin(heading) * step;
+      const clearance = 0.16;
+      if ([-clearance, clearance].every((offset) => !isWall(nextX + offset, y))) x = nextX;
+      if ([-clearance, clearance].every((offset) => !isWall(x, nextY + offset))) y = nextY;
+    } else {
+      return false;
+    }
+  }
+
+  const heldKeys = new Map<string, string>();
+  let frame: number | undefined;
+  let lastTime = 0;
+
+  function animate(time: number) {
+    const elapsed = Math.min((time - lastTime) / 1000, 0.04);
+    lastTime = time;
+    for (const direction of new Set(heldKeys.values())) move(direction, elapsed);
+    drawView();
+    frame = requestAnimationFrame(animate);
+  }
+
+  function releaseKeys() {
+    heldKeys.clear();
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    frame = undefined;
+  }
+
+  airlock?.addEventListener('click', () => {
+    interior?.showModal();
+    drawView();
+  });
+  if (canvas) new ResizeObserver(drawView).observe(canvas);
+  interior?.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const direction = keys[event.key.toLowerCase()] ?? event.key;
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(direction)) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    heldKeys.set(event.code, direction);
+    if (frame !== undefined) return;
+    move(direction, 1 / 60);
+    drawView();
+    lastTime = performance.now();
+    frame = requestAnimationFrame(animate);
+  });
+  window.addEventListener('keyup', (event) => {
+    if (heldKeys.delete(event.code) && heldKeys.size === 0) releaseKeys();
+  });
+  window.addEventListener('blur', releaseKeys);
+  interior?.addEventListener('close', releaseKeys);
+  interior?.querySelectorAll<HTMLButtonElement>('[data-move]').forEach((button) => {
+    button.addEventListener('click', () => {
+      move(button.dataset.move ?? '', 0.065);
+      drawView();
+    });
+  });
+</script>
+
+<style>
+  :global(body) {
+    margin: 0;
+    background: #080e24;
+    color: #e8f5ff;
+    font-family: system-ui, sans-serif;
+  }
+  main {
+    box-sizing: border-box;
+    min-height: 100svh;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    padding: 2rem 1rem;
+    background:
+      radial-gradient(circle at 23px 37px, #d5eeff 1px, transparent 2px) 0 0 / 171px 139px,
+      radial-gradient(circle at 63px 71px, #8faac9 1px, transparent 2px) 0 0 / 109px 157px,
+      radial-gradient(ellipse at 50% 48%, #263866, transparent 66%);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(1.65rem, 5vw, 3.25rem);
+    letter-spacing: 0.09em;
+    text-align: center;
+  }
+  figure {
+    display: grid;
+    place-items: center;
+    margin: 1rem 0 0;
+    width: min(86vw, 540px);
+    aspect-ratio: 4 / 3;
+  }
+  .ship {
+    position: relative;
+    width: 70%;
+    height: 61%;
+    animation: drift 5s ease-in-out infinite alternate;
+  }
+  .ship > div { position: absolute; }
+  .hull {
+    inset: 17% 0;
+    display: grid;
+    align-items: center;
+    padding-left: 40%;
+    clip-path: polygon(0 0, 57% 0, 81% 14%, 100% 39%, 100% 61%, 81% 86%, 57% 100%, 0 100%, 8% 69%, 8% 31%);
+    background: linear-gradient(#f5fcff, #b9cfe3 58%, #6b89ad 59%, #a6bfdb);
+    color: #203253;
+    font: 800 clamp(0.55rem, 1.8vw, 0.9rem) system-ui, sans-serif;
+    letter-spacing: 0.015em;
+  }
+  .fins {
+    inset: 0 10% 0 -4%;
+    background: linear-gradient(#ffb49b, #e97260 50%, #a64450);
+    clip-path: polygon(0 0, 27% 0, 75% 25%, 100% 50%, 75% 75%, 27% 100%, 0 100%, 0 67%, 21% 67%, 21% 33%, 0 33%);
+  }
+  .porthole {
+    width: 23%;
+    height: 26%;
+    right: 10%;
+    top: 50%;
+    transform: translateY(-50%);
+    box-sizing: border-box;
+    border: 0.3rem solid #4d688a;
+    border-radius: 18% 50% 50% 18%;
+    background: radial-gradient(circle at 32% 28%, #e1fbff, #56c9ed 22%, #15598f 66%, #10274c);
+  }
+  .exhaust {
+    width: 28%;
+    height: 18%;
+    top: 7%;
+    right: 103%;
+    border-radius: 100% 15% 15% 100%;
+    background: linear-gradient(90deg, transparent, #ef7958 48%, #fff6ad);
+    filter: drop-shadow(0 0 0.7rem #ff885a);
+    transform-origin: right center;
+    animation: flicker 0.35s ease-in-out infinite alternate;
+  }
+  .exhaust.lower { top: 75%; animation-delay: -0.18s; }
+  button {
+    border: 2px solid #83daed;
+    border-radius: 0.45rem;
+    background: #142743;
+    color: #effaff;
+    padding: 0.6rem;
+    font: inherit;
+    cursor: pointer;
+  }
+  button:hover { background: #24486a; }
+  button:focus-visible { outline: 3px solid #fff2ad; outline-offset: 3px; }
+  .airlock {
+    position: absolute;
+    left: 10%;
+    top: 50%;
+    min-height: 52px;
+    padding: 0;
+    border: 0;
+    isolation: isolate;
+    background: transparent;
+    transform: translateY(-50%);
+    font-size: 0.875rem;
+  }
+  .airlock:hover { background: transparent; }
+  .airlock span, .airlock::before, .airlock::after {
+    clip-path: polygon(17% 0, 83% 0, 100% 50%, 83% 100%, 17% 100%, 0 50%);
+  }
+  .airlock::before, .airlock::after {
+    content: "";
+    position: absolute;
+  }
+  .airlock::before {
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(#d0f8ff, #6b99b0 48%, #315570);
+  }
+  .airlock::after {
+    inset: auto 39% 8px;
+    height: 3px;
+    background: #85fff0;
+  }
+  .airlock span {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    margin: 4px;
+    padding: 0 0.65rem;
+    background: linear-gradient(90deg, #17304c 49%, #46617a 50%, #203e5d 52%);
+  }
+  .airlock:hover span, .airlock:focus-visible span { background: #306080; }
+  dialog {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #192841;
+    color: #effaff;
+  }
+  dialog::backdrop { background: #050a18de; }
+  .interior {
+    position: relative;
+    height: 100%;
+    text-align: center;
+  }
+  .interior h2 {
+    position: absolute;
+    z-index: 1;
+    left: 0.75rem;
+    top: 0.75rem;
+    font-size: 1rem;
+    margin: 0;
+    padding: 0.35rem 0.55rem;
+    border-radius: 0.35rem;
+    background: #080e24dc;
+  }
+  .wrist-display {
+    position: absolute;
+    right: clamp(0.75rem, 6vw, 5rem);
+    bottom: 4.5rem;
+    width: 11rem;
+    height: 11rem;
+    pointer-events: none;
+  }
+  .hologram {
+    position: absolute;
+    z-index: 1;
+    inset: 0 auto auto 0;
+    width: 9rem;
+    padding: 0.55rem;
+    border: 1px solid #8dfcff;
+    border-radius: 0.4rem 1.25rem 0.4rem 0.4rem;
+    background: repeating-linear-gradient(0deg, #12394ced 0 3px, #164357ed 3px 4px);
+    color: #e1fdff;
+    text-align: left;
+    box-shadow: 0 0 1rem #51e5ff66;
+  }
+  .hologram h3, .hologram p { margin: 0 0 0.25rem; font-size: 0.875rem; }
+  .hologram p:last-child { margin-bottom: 0; }
+  .hologram kbd {
+    display: inline-block;
+    min-width: 1.15rem;
+    border: 1px solid #8dfcff80;
+    border-radius: 0.2rem;
+    text-align: center;
+  }
+  .spacesuit-arm {
+    position: absolute;
+    top: 7.4rem;
+    left: 1rem;
+    width: 19rem;
+    height: 3.7rem;
+    transform: rotate(24deg);
+    transform-origin: left center;
+    border: 3px solid #252d3a;
+    border-radius: 1.8rem 0.5rem 0.5rem 1.5rem;
+    background: linear-gradient(90deg, #343e51 0 19%, #c9704e 19% 25%, transparent 25%),
+      linear-gradient(#f8e6cd, #a79d99);
+  }
+  .spacesuit-arm span {
+    position: absolute;
+    left: 3.3rem;
+    top: -0.4rem;
+    width: 2rem;
+    height: 2.5rem;
+    border: 4px solid #364a5f;
+    border-radius: 0.4rem;
+    background: #86faff;
+    box-shadow: 0 0 0.9rem #59eaff;
+  }
+  .interior { overflow: hidden; }
+  .interior form { position: absolute; right: 0.75rem; bottom: 0.75rem; }
+  .cockpit {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: #080e24;
+  }
+  .movement {
+    position: absolute;
+    bottom: 0.75rem;
+    left: 0.75rem;
+    display: flex;
+    gap: 0.35rem;
+  }
+  .movement button { min-width: 44px; min-height: 44px; }
+  @keyframes drift {
+    from { transform: translateY(0); }
+    to { transform: translateY(-0.75rem); }
+  }
+  @keyframes flicker {
+    from { transform: scaleX(0.78); }
+    to { transform: scaleX(1); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ship, .exhaust { animation: none; }
+  }
+</style>
