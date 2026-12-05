@@ -55,18 +55,18 @@
             <button type="button" data-move="ArrowRight" aria-label="Turn right">→</button>
           </div>
           <details class="multiplayer">
-            <summary>Two-player Wi-Fi</summary>
+            <summary>Two-player multiplayer</summary>
             <form id="multiplayer-form">
-              <p id="peer-status" role="status">Create an invite or paste one from your friend.</p>
-              <label for="peer-code">Code from your friend</label>
-              <textarea id="peer-code" rows="2" spellcheck="false" autocomplete="off"></textarea>
+              <p id="peer-status" role="status">Host a game or enter a room code from your friend.</p>
+              <label for="peer-code">Room code</label>
+              <input id="peer-code" maxlength="10" spellcheck="false" autocomplete="off" />
               <div class="peer-actions">
-                <button type="button" data-peer="host">Create invite</button>
-                <button type="submit" data-peer="join">Accept invite</button>
+                <button type="button" data-peer="host">Host game</button>
+                <button type="submit" data-peer="join">Join game</button>
                 <button type="button" data-peer="reset" disabled>Disconnect</button>
               </div>
-              <label for="local-code">Code to share</label>
-              <textarea id="local-code" rows="2" readonly hidden></textarea>
+              <label for="local-code">Your room code</label>
+              <input id="local-code" readonly hidden />
             </form>
           </details>
           <form method="dialog">
@@ -79,6 +79,7 @@
 </html>
 
 <script>
+  import Peer, { type DataConnection } from 'peerjs';
   const airlock = document.querySelector<HTMLButtonElement>('.airlock');
   const interior = document.querySelector('dialog');
   const canvas = document.querySelector<HTMLCanvasElement>('.cockpit');
@@ -136,167 +137,106 @@
 
   let remotePlayer: { x: number; y: number } | undefined;
   const multiplayer = document.querySelector<HTMLFormElement>('#multiplayer-form')!;
-  const peerCode = document.querySelector<HTMLTextAreaElement>('#peer-code')!;
-  const localCode = document.querySelector<HTMLTextAreaElement>('#local-code')!;
+  const peerCode = document.querySelector<HTMLInputElement>('#peer-code')!;
+  const localCode = document.querySelector<HTMLInputElement>('#local-code')!;
   const peerStatus = document.querySelector<HTMLElement>('#peer-status')!;
   const hostButton = multiplayer.querySelector<HTMLButtonElement>('[data-peer="host"]')!;
   const joinButton = multiplayer.querySelector<HTMLButtonElement>('[data-peer="join"]')!;
   const resetButton = multiplayer.querySelector<HTMLButtonElement>('[data-peer="reset"]')!;
-  let peer: RTCPeerConnection | undefined;
-  let channel: RTCDataChannel | undefined;
+  const idleMessage = 'Host a game or enter a room code from your friend.';
+  let peer: Peer | undefined;
+  let connection: DataConnection | undefined;
+  let timer: number | undefined;
   let positionTimer: number | undefined;
 
-  function resetPeer(message: string) {
+  function disconnect(message: string) {
     const previous = peer;
     peer = undefined;
-    channel?.close();
-    channel = undefined;
-    previous?.close();
+    connection = undefined;
+    previous?.destroy();
+    window.clearTimeout(timer);
     window.clearInterval(positionTimer);
     remotePlayer = undefined;
-    peerCode.value = localCode.value = '';
+    localCode.value = '';
     localCode.hidden = true;
     hostButton.disabled = joinButton.disabled = false;
-    joinButton.textContent = 'Accept invite';
     resetButton.disabled = true;
     peerStatus.textContent = message;
     drawView();
   }
 
-  function attachChannel(connection: RTCPeerConnection, data: RTCDataChannel) {
-    channel = data;
-    data.addEventListener('open', () => {
-      if (peer !== connection) return;
+  function attach(owner: Peer, data: DataConnection) {
+    if (peer !== owner || connection) {
+      data.close();
+      return;
+    }
+    connection = data;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => disconnect('Connection timed out. Check the room code and try again.'), 15000);
+    data.on('open', () => {
+      if (peer !== owner) return;
+      window.clearTimeout(timer);
       peerStatus.textContent = 'Connected. Walk around to find each other.';
-      localCode.hidden = true;
-      peerCode.value = localCode.value = '';
-      const sendPosition = () => {
-        if (data.readyState === 'open' && data.bufferedAmount < 1024) {
-          data.send(JSON.stringify({ x, y }));
-        }
+      const send = () => {
+        if (data.open && data.bufferSize < 4) data.send({ x, y });
       };
-      sendPosition();
-      positionTimer = window.setInterval(sendPosition, 50);
+      send();
+      positionTimer = window.setInterval(send, 50);
     });
-    data.addEventListener('message', ({ data: message }) => {
-      if (peer !== connection || typeof message !== 'string' || message.length > 128) return;
-      try {
-        const position = JSON.parse(message);
-        if (!Number.isFinite(position?.x) || !Number.isFinite(position?.y) ||
-          !'.lkzD'.includes(tileAt(position.x, position.y))) return;
-        remotePlayer = position;
-        drawView();
-      } catch {
-        // Ignore malformed position updates.
-      }
+    data.on('data', (value) => {
+      if (peer !== owner || !value || typeof value !== 'object') return;
+      const position = value as { x: number; y: number };
+      if (!Number.isFinite(position.x) || !Number.isFinite(position.y) ||
+        !'.lkzD'.includes(tileAt(position.x, position.y))) return;
+      remotePlayer = position;
+      drawView();
     });
-    data.addEventListener('close', () => {
-      if (peer === connection) resetPeer('The other player disconnected.');
+    data.on('close', () => {
+      if (peer === owner) disconnect('The other player disconnected.');
     });
-  }
-
-  function createPeer() {
-    const connection = new RTCPeerConnection({ iceServers: [] });
-    peer = connection;
-    resetButton.disabled = true;
-    connection.addEventListener('connectionstatechange', () => {
-      if (peer === connection && connection.connectionState === 'failed') {
-        resetPeer('Connection failed. Check that both devices can reach each other on Wi-Fi.');
-      }
-    });
-    connection.addEventListener('datachannel', ({ channel: data }) => {
-      if (peer === connection && data.label === 'position' && !channel) attachChannel(connection, data);
-      else data.close();
-    });
-    return connection;
-  }
-
-  function gatherCandidates(connection: RTCPeerConnection) {
-    if (connection.iceGatheringState === 'complete') return Promise.resolve();
-    return new Promise<void>((resolve, reject) => {
-      const finish = () => {
-        window.clearTimeout(timeout);
-        connection.removeEventListener('icegatheringstatechange', onChange);
-      };
-      const onChange = () => {
-        if (connection.iceGatheringState === 'complete') {
-          finish();
-          resolve();
-        }
-      };
-      const timeout = window.setTimeout(() => {
-        finish();
-        reject(new Error('Wi-Fi address collection timed out. Try again.'));
-      }, 10000);
-      connection.addEventListener('icegatheringstatechange', onChange);
+    data.on('error', () => {
+      if (peer === owner) disconnect('The connection failed. Try joining again.');
     });
   }
 
-  function readCode(type: 'offer' | 'answer'): RTCSessionDescriptionInit {
-    try {
-      const code = JSON.parse(peerCode.value);
-      if (code?.type === type && typeof code.sdp === 'string') return code;
-    } catch {
-      // Show the same guidance for invalid JSON and invalid descriptions.
-    }
-    throw new Error(type === 'offer' ? 'Paste the complete invite code.' : 'Paste the complete reply code.');
-  }
-
-  async function negotiate(hosting: boolean) {
-    const existing = peer;
-    let connection = existing;
-    hostButton.disabled = joinButton.disabled = resetButton.disabled = true;
-    try {
-      if (existing) {
-        await existing.setRemoteDescription(readCode('answer'));
-        peerStatus.textContent = 'Connecting to your friend?';
-        return;
-      }
-      const offer = hosting ? undefined : readCode('offer');
-      connection = createPeer();
-      if (hosting) attachChannel(connection, connection.createDataChannel('position', {
-        ordered: false,
-        maxRetransmits: 0,
-      }));
-      if (offer) await connection.setRemoteDescription(offer);
-      await connection.setLocalDescription();
-      peerStatus.textContent = 'Preparing your code?';
-      await gatherCandidates(connection);
-      if (!connection.localDescription?.sdp.includes('a=candidate:')) {
-        throw new Error('WebRTC found no local addresses. Check your Wi-Fi connection.');
-      }
-      if (peer !== connection) return;
-      localCode.value = JSON.stringify(connection.localDescription);
-      localCode.hidden = false;
-      if (hosting) {
-        joinButton.textContent = 'Connect';
-        joinButton.disabled = false;
-        peerStatus.textContent = 'Share your invite, then paste your friend?s reply and click Connect.';
+  function startRoom(code?: string) {
+    const roomCode = code ?? crypto.randomUUID().replaceAll('-', '').slice(0, 10);
+    const roomId = 'space-x-club-' + roomCode;
+    const owner = code ? new Peer() : new Peer(roomId);
+    peer = owner;
+    hostButton.disabled = joinButton.disabled = true;
+    resetButton.disabled = false;
+    peerStatus.textContent = code ? 'Joining room…' : 'Creating room…';
+    timer = window.setTimeout(() => disconnect('The room service timed out. Try again.'), 15000);
+    if (!code) owner.on('connection', (data) => attach(owner, data));
+    owner.on('open', () => {
+      if (peer !== owner) return;
+      window.clearTimeout(timer);
+      if (code) {
+        attach(owner, owner.connect(roomId, { reliable: false }));
       } else {
-        peerStatus.textContent = 'Share your reply with the host to finish connecting.';
+        localCode.value = roomCode;
+        localCode.hidden = false;
+        peerStatus.textContent = 'Share your room code and keep this tab open.';
       }
-    } catch (error) {
-      if (peer !== connection) return;
-      const message = error instanceof Error ? error.message : 'Could not set up the connection.';
-      if (existing) {
-        peerStatus.textContent = message;
-        joinButton.disabled = false;
-      } else {
-        resetPeer(message);
-      }
-    } finally {
-      resetButton.disabled = !peer;
-    }
+    });
+    owner.on('error', (error) => {
+      if (peer !== owner) return;
+      if (error.type === 'peer-unavailable') disconnect('Room not found. Check the code and ask your friend to keep their tab open.');
+      else disconnect('Multiplayer could not connect. Try again or use the same Wi-Fi.');
+    });
   }
 
-  hostButton.addEventListener('click', () => void negotiate(true));
+  hostButton.addEventListener('click', () => startRoom());
   multiplayer.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (!joinButton.disabled) void negotiate(false);
+    if (peer) return;
+    const code = peerCode.value.trim().toLowerCase();
+    if (/^[a-f0-9]{10}$/.test(code)) startRoom(code);
+    else peerStatus.textContent = 'Enter the 10-character room code.';
   });
-  resetButton.addEventListener('click', () => resetPeer('Create an invite or paste one from your friend.'));
+  resetButton.addEventListener('click', () => disconnect(idleMessage));
   localCode.addEventListener('focus', () => localCode.select());
-
 
   function drawView() {
     if (!canvas || !context) return;
@@ -625,7 +565,7 @@
     padding-block: 0.5rem;
   }
 
-  #multiplayer-form textarea {
+  #multiplayer-form input {
     box-sizing: border-box;
     width: 100%;
     font: inherit;
