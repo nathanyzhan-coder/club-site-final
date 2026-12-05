@@ -54,6 +54,21 @@
             <button type="button" data-move="ArrowDown" aria-label="Walk backward">↓</button>
             <button type="button" data-move="ArrowRight" aria-label="Turn right">→</button>
           </div>
+          <details class="multiplayer">
+            <summary>Two-player Wi-Fi</summary>
+            <form id="multiplayer-form">
+              <p id="peer-status" role="status">Create an invite or paste one from your friend.</p>
+              <label for="peer-code">Code from your friend</label>
+              <textarea id="peer-code" rows="2" spellcheck="false" autocomplete="off"></textarea>
+              <div class="peer-actions">
+                <button type="button" data-peer="host">Create invite</button>
+                <button type="submit" data-peer="join">Accept invite</button>
+                <button type="button" data-peer="reset" disabled>Disconnect</button>
+              </div>
+              <label for="local-code">Code to share</label>
+              <textarea id="local-code" rows="2" readonly hidden></textarea>
+            </form>
+          </details>
           <form method="dialog">
             <button type="submit">Exit ship</button>
           </form>
@@ -119,6 +134,170 @@
     return !'.lkz'.includes(tile) && !(tile === 'D' && doorOpen);
   }
 
+  let remotePlayer: { x: number; y: number } | undefined;
+  const multiplayer = document.querySelector<HTMLFormElement>('#multiplayer-form')!;
+  const peerCode = document.querySelector<HTMLTextAreaElement>('#peer-code')!;
+  const localCode = document.querySelector<HTMLTextAreaElement>('#local-code')!;
+  const peerStatus = document.querySelector<HTMLElement>('#peer-status')!;
+  const hostButton = multiplayer.querySelector<HTMLButtonElement>('[data-peer="host"]')!;
+  const joinButton = multiplayer.querySelector<HTMLButtonElement>('[data-peer="join"]')!;
+  const resetButton = multiplayer.querySelector<HTMLButtonElement>('[data-peer="reset"]')!;
+  let peer: RTCPeerConnection | undefined;
+  let channel: RTCDataChannel | undefined;
+  let positionTimer: number | undefined;
+
+  function resetPeer(message: string) {
+    const previous = peer;
+    peer = undefined;
+    channel?.close();
+    channel = undefined;
+    previous?.close();
+    window.clearInterval(positionTimer);
+    remotePlayer = undefined;
+    peerCode.value = localCode.value = '';
+    localCode.hidden = true;
+    hostButton.disabled = joinButton.disabled = false;
+    joinButton.textContent = 'Accept invite';
+    resetButton.disabled = true;
+    peerStatus.textContent = message;
+    drawView();
+  }
+
+  function attachChannel(connection: RTCPeerConnection, data: RTCDataChannel) {
+    channel = data;
+    data.addEventListener('open', () => {
+      if (peer !== connection) return;
+      peerStatus.textContent = 'Connected. Walk around to find each other.';
+      localCode.hidden = true;
+      peerCode.value = localCode.value = '';
+      const sendPosition = () => {
+        if (data.readyState === 'open' && data.bufferedAmount < 1024) {
+          data.send(JSON.stringify({ x, y }));
+        }
+      };
+      sendPosition();
+      positionTimer = window.setInterval(sendPosition, 50);
+    });
+    data.addEventListener('message', ({ data: message }) => {
+      if (peer !== connection || typeof message !== 'string' || message.length > 128) return;
+      try {
+        const position = JSON.parse(message);
+        if (!Number.isFinite(position?.x) || !Number.isFinite(position?.y) ||
+          !'.lkzD'.includes(tileAt(position.x, position.y))) return;
+        remotePlayer = position;
+        drawView();
+      } catch {
+        // Ignore malformed position updates.
+      }
+    });
+    data.addEventListener('close', () => {
+      if (peer === connection) resetPeer('The other player disconnected.');
+    });
+  }
+
+  function createPeer() {
+    const connection = new RTCPeerConnection({ iceServers: [] });
+    peer = connection;
+    resetButton.disabled = true;
+    connection.addEventListener('connectionstatechange', () => {
+      if (peer === connection && connection.connectionState === 'failed') {
+        resetPeer('Connection failed. Check that both devices can reach each other on Wi-Fi.');
+      }
+    });
+    connection.addEventListener('datachannel', ({ channel: data }) => {
+      if (peer === connection && data.label === 'position' && !channel) attachChannel(connection, data);
+      else data.close();
+    });
+    return connection;
+  }
+
+  function gatherCandidates(connection: RTCPeerConnection) {
+    if (connection.iceGatheringState === 'complete') return Promise.resolve();
+    return new Promise<void>((resolve, reject) => {
+      const finish = () => {
+        window.clearTimeout(timeout);
+        connection.removeEventListener('icegatheringstatechange', onChange);
+      };
+      const onChange = () => {
+        if (connection.iceGatheringState === 'complete') {
+          finish();
+          resolve();
+        }
+      };
+      const timeout = window.setTimeout(() => {
+        finish();
+        reject(new Error('Wi-Fi address collection timed out. Try again.'));
+      }, 10000);
+      connection.addEventListener('icegatheringstatechange', onChange);
+    });
+  }
+
+  function readCode(type: 'offer' | 'answer'): RTCSessionDescriptionInit {
+    try {
+      const code = JSON.parse(peerCode.value);
+      if (code?.type === type && typeof code.sdp === 'string') return code;
+    } catch {
+      // Show the same guidance for invalid JSON and invalid descriptions.
+    }
+    throw new Error(type === 'offer' ? 'Paste the complete invite code.' : 'Paste the complete reply code.');
+  }
+
+  async function negotiate(hosting: boolean) {
+    const existing = peer;
+    let connection = existing;
+    hostButton.disabled = joinButton.disabled = resetButton.disabled = true;
+    try {
+      if (existing) {
+        await existing.setRemoteDescription(readCode('answer'));
+        peerStatus.textContent = 'Connecting to your friend?';
+        return;
+      }
+      const offer = hosting ? undefined : readCode('offer');
+      connection = createPeer();
+      if (hosting) attachChannel(connection, connection.createDataChannel('position', {
+        ordered: false,
+        maxRetransmits: 0,
+      }));
+      if (offer) await connection.setRemoteDescription(offer);
+      await connection.setLocalDescription();
+      peerStatus.textContent = 'Preparing your code?';
+      await gatherCandidates(connection);
+      if (!connection.localDescription?.sdp.includes('a=candidate:')) {
+        throw new Error('WebRTC found no local addresses. Check your Wi-Fi connection.');
+      }
+      if (peer !== connection) return;
+      localCode.value = JSON.stringify(connection.localDescription);
+      localCode.hidden = false;
+      if (hosting) {
+        joinButton.textContent = 'Connect';
+        joinButton.disabled = false;
+        peerStatus.textContent = 'Share your invite, then paste your friend?s reply and click Connect.';
+      } else {
+        peerStatus.textContent = 'Share your reply with the host to finish connecting.';
+      }
+    } catch (error) {
+      if (peer !== connection) return;
+      const message = error instanceof Error ? error.message : 'Could not set up the connection.';
+      if (existing) {
+        peerStatus.textContent = message;
+        joinButton.disabled = false;
+      } else {
+        resetPeer(message);
+      }
+    } finally {
+      resetButton.disabled = !peer;
+    }
+  }
+
+  hostButton.addEventListener('click', () => void negotiate(true));
+  multiplayer.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!joinButton.disabled) void negotiate(false);
+  });
+  resetButton.addEventListener('click', () => resetPeer('Create an invite or paste one from your friend.'));
+  localCode.addEventListener('focus', () => localCode.select());
+
+
   function drawView() {
     if (!canvas || !context) return;
     const tile = tileAt(x, y);
@@ -143,6 +322,15 @@
     floor.addColorStop(1, tile === 'l' ? '#765665' : tile === 'k' ? '#3e7972' : zeroGravity ? '#534e94' : '#536882');
     context.fillStyle = floor;
     context.fillRect(0, horizon, width, horizon);
+
+    const dx = (remotePlayer?.x ?? x) - x;
+    const dy = (remotePlayer?.y ?? y) - y;
+    const forward = dx * Math.cos(heading) + dy * Math.sin(heading);
+    const sideways = -dx * Math.sin(heading) + dy * Math.cos(heading);
+    const playerCenter = width / 2 + height * 1.4 * sideways / forward;
+    const playerHeight = height * 0.8 / forward;
+    const playerWidth = height * 0.42 / forward;
+    const playerTop = horizon + height * eyeHeight / forward - playerHeight;
 
     for (let column = 0; column < width; column += 2) {
       const offset = Math.atan((column - width / 2) / (height * 1.4));
@@ -212,6 +400,24 @@
         if (prop.tile === 'I') {
           context.fillStyle = active ? '#96ffef' : '#233442';
           context.fillRect(column, top + scale * 0.08, 2, Math.max(1, scale * 0.025));
+        }
+      }
+
+      if (forward > 0.2 && forward < correctedDistance && (!prop || forward < prop.distance * Math.cos(offset))) {
+        const slice = Math.abs(column + 1 - playerCenter) / playerWidth;
+        if (slice < 0.35) {
+          context.fillStyle = '#f6b967';
+          context.fillRect(column, playerTop, 2, playerHeight * 0.34);
+          context.fillStyle = '#283950';
+          context.fillRect(column, playerTop + playerHeight * 0.12, 2, playerHeight * 0.11);
+        }
+        if (slice < 0.5) {
+          context.fillStyle = '#d78238';
+          context.fillRect(column, playerTop + playerHeight * 0.34, 2, playerHeight * 0.41);
+        }
+        if (slice > 0.08 && slice < 0.37) {
+          context.fillStyle = '#b86b33';
+          context.fillRect(column, playerTop + playerHeight * 0.75, 2, playerHeight * 0.25);
         }
       }
     }
@@ -349,7 +555,8 @@
     }
   });
   interior?.addEventListener('keydown', (event) => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey ||
+      (event.target instanceof HTMLElement && event.target.closest('.multiplayer'))) return;
     if (event.key.toLowerCase() === 'e' && (target || sitting)) {
       event.preventDefault();
       if (!event.repeat) interact();
@@ -384,6 +591,57 @@
 </script>
 
 <style>
+  .multiplayer {
+    position: absolute;
+    z-index: 2;
+    top: 3.5rem;
+    left: 0.75rem;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: calc(100% - 1.5rem);
+    max-height: calc(100% - 7rem);
+    overflow: auto;
+    padding: 0.5rem 0.65rem;
+    border-radius: 0.35rem;
+    background: #080e24ed;
+    text-align: left;
+  }
+
+  .multiplayer[open] {
+    width: min(30rem, calc(100% - 1.5rem));
+  }
+
+  .multiplayer summary {
+    cursor: pointer;
+  }
+
+  #peer-status {
+    margin: 0;
+  }
+
+  #multiplayer-form {
+    display: grid;
+    gap: 0.5rem;
+    padding-block: 0.5rem;
+  }
+
+  #multiplayer-form textarea {
+    box-sizing: border-box;
+    width: 100%;
+    font: inherit;
+    resize: vertical;
+  }
+
+  #multiplayer-form label[for="local-code"]:has(+ [hidden]) {
+    display: none;
+  }
+
+  .peer-actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
   :global(body) {
     margin: 0;
     background: #080e24;
@@ -651,7 +909,7 @@
     border: 2px solid #96ffef;
     box-shadow: 0 0 0.55rem #96ffef;
   }
-  .interior form { position: absolute; right: 0.75rem; bottom: 0.75rem; }
+  .interior form[method="dialog"] { position: absolute; right: 0.75rem; bottom: 0.75rem; }
   .cockpit {
     display: block;
     width: 100%;
