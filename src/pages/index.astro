@@ -22,13 +22,28 @@
       <dialog aria-labelledby="interior-title">
         <div class="interior">
           <h2 id="interior-title">Inside space_X culb</h2>
+          <div class="room-status">
+            <p class="room-name" role="status">Main corridor</p>
+            <p>Living room west · Kitchen east · Zero-gravity north</p>
+          </div>
+          <button class="gravity-airlock" type="button" hidden>Open zero-gravity airlock</button>
+          <button class="furniture-action" type="button" hidden></button>
+          <p class="furniture-feedback" role="status"></p>
+          <span class="aim-reticle" aria-hidden="true"></span>
           <canvas class="cockpit" width="480" height="270" role="img" aria-label="First-person view of the ship corridors"></canvas>
           <div class="wrist-display">
             <div class="hologram">
               <h3>Movement</h3>
-              <p><kbd>W</kbd> <kbd>S</kbd> Walk</p>
-              <p><kbd>A</kbd> <kbd>D</kbd> Turn</p>
-              <p>Arrow keys also work</p>
+              <div class="walking-guide">
+                <p><kbd>W</kbd> <kbd>S</kbd> Walk</p>
+                <p><kbd>A</kbd> <kbd>D</kbd> Turn</p>
+                <p>Arrow keys also work</p>
+              </div>
+              <div class="gravity-guide" hidden>
+                <p><kbd>A</kbd> Push forward</p>
+                <p><kbd>←</kbd> <kbd>→</kbd> Turn</p>
+                <p>Click a nearby wall to push off it.</p>
+              </div>
             </div>
             <div class="spacesuit-arm" aria-hidden="true"><span></span></div>
           </div>
@@ -53,37 +68,79 @@
   const interior = document.querySelector('dialog');
   const canvas = document.querySelector<HTMLCanvasElement>('.cockpit');
   const context = canvas?.getContext('2d');
+  const roomName = document.querySelector('.room-name');
+  const gravityAirlock = document.querySelector<HTMLButtonElement>('.gravity-airlock');
+  const gravityGuide = document.querySelector<HTMLElement>('.gravity-guide');
+  const walkingGuide = document.querySelector<HTMLElement>('.walking-guide');
+  const furnitureButton = document.querySelector<HTMLButtonElement>('.furniture-action');
+  const furnitureFeedback = document.querySelector('.furniture-feedback');
+  const reticle = document.querySelector('.aim-reticle');
+  const furniture: Record<string, { height: number; color: string; top: string; action: string; undo: string }> = {
+    S: { height: 0.38, color: '#85455c', top: '#cb8095', action: 'Sit on couch', undo: 'Stand up' },
+    T: { height: 0.27, color: '#795339', top: '#c29165', action: 'Turn on table display', undo: 'Turn off table display' },
+    C: { height: 0.55, color: '#2d7169', top: '#a9c9bf', action: 'Open counter drawer', undo: 'Close counter drawer' },
+    I: { height: 0.46, color: '#526979', top: '#b9d3db', action: 'Turn on island lights', undo: 'Turn off island lights' },
+  };
+  const activeFurniture = new Set<string>();
+  let target: { tile: string; id: string } | undefined;
+  let sitting = false;
+  let feedbackTimer: number | undefined;
   const deck = [
-    '111111111',
-    '100000001',
-    '100010001',
-    '100010001',
-    '100000001',
-    '111010111',
-    '100000001',
-    '111111111',
+    '###############',
+    '####ZzzzzzzZ###',
+    '####zzzzzzzz###',
+    '####ZzzzzzzZ###',
+    '#######D#######',
+    '#SSlll#.#kkkkC#',
+    '#llTll#.#kkIkC#',
+    '#llllll.kkkkkk#',
+    '#Sllll#.#kkTkC#',
+    '#lllll#.#kkkkC#',
+    '#######.#######',
+    '###############',
   ];
-  let x = 4.5;
-  let y = 6.5;
+  let x = 7.5;
+  let y = 10.5;
   let heading = -Math.PI / 2;
+  let doorOpen = false;
+  let driftX = 0;
+  let driftY = 0;
+
+  function inZeroGravity() {
+    return tileAt(x, y) === 'z';
+  }
+
+  function tileAt(px: number, py: number) {
+    return deck[Math.floor(py)]?.[Math.floor(px)] ?? '#';
+  }
 
   function isWall(px: number, py: number) {
-    return deck[Math.floor(py)]?.[Math.floor(px)] !== '0';
+    const tile = tileAt(px, py);
+    return !'.lkz'.includes(tile) && !(tile === 'D' && doorOpen);
   }
 
   function drawView() {
     if (!canvas || !context) return;
+    const tile = tileAt(x, y);
+    const zeroGravity = tile === 'z';
+    if (gravityGuide) gravityGuide.hidden = !zeroGravity;
+    if (walkingGuide) walkingGuide.hidden = zeroGravity;
+    const room = tile === 'l' ? 'Living room' : tile === 'k' ? 'Kitchen' : zeroGravity ? 'Zero-gravity room' : 'Main corridor';
+    if (roomName && roomName.textContent !== room) roomName.textContent = room;
+    if (gravityAirlock) gravityAirlock.hidden = doorOpen || Math.hypot(x - 7.5, y - 4.5) > 1.6;
     const viewHeight = canvas.clientHeight;
     if (!viewHeight) return;
     const renderWidth = Math.max(1, Math.round(270 * canvas.clientWidth / viewHeight));
     if (canvas.width !== renderWidth) canvas.width = renderWidth;
     const { width, height } = canvas;
     const horizon = height / 2;
+    const eyeHeight = sitting ? 0.32 : 0.65;
+    target = undefined;
     context.fillStyle = '#101a2a';
     context.fillRect(0, 0, width, horizon);
     const floor = context.createLinearGradient(0, horizon, 0, height);
     floor.addColorStop(0, '#131e31');
-    floor.addColorStop(1, '#536882');
+    floor.addColorStop(1, tile === 'l' ? '#765665' : tile === 'k' ? '#3e7972' : zeroGravity ? '#534e94' : '#536882');
     context.fillStyle = floor;
     context.fillRect(0, horizon, width, horizon);
 
@@ -93,40 +150,133 @@
       let distance = 0.025;
       let hitX = x;
       let hitY = y;
-      while (!isWall(hitX, hitY)) {
+      let prop: { tile: string; id: string; distance: number; end: number; side: boolean } | undefined;
+      while (true) {
+        const hit = tileAt(hitX, hitY);
+        if (furniture[hit]) {
+          const id = Math.floor(hitX) + ':' + Math.floor(hitY);
+          const side = Math.abs(hitX - Math.round(hitX)) < Math.abs(hitY - Math.round(hitY));
+          prop ??= { tile: hit, id, distance, end: distance, side };
+          if (prop.id === id) prop.end = distance;
+        }
+        else if (isWall(hitX, hitY)) break;
         distance += 0.025;
         hitX = x + Math.cos(angle) * distance;
         hitY = y + Math.sin(angle) * distance;
       }
       const correctedDistance = distance * Math.cos(offset);
       const wallHeight = height / correctedDistance;
-      const top = horizon - wallHeight / 2;
+      const ceilingHeight = zeroGravity ? 1.2 : 0.5;
+      const top = horizon - wallHeight * (ceilingHeight + 0.65 - eyeHeight);
       const xEdge = Math.abs(hitX - Math.round(hitX));
       const yEdge = Math.abs(hitY - Math.round(hitY));
       const alongWall = xEdge < yEdge ? hitY : hitX;
       const seam = alongWall % 1 < 0.055;
       const light = Math.max(18, 55 - correctedDistance * 5) - (seam ? 9 : 0);
-      context.fillStyle = 'hsl(216 27% ' + light + '%)';
-      context.fillRect(column, top, 2, wallHeight);
-      context.fillStyle = seam ? '#335b69' : '#78d8e8';
+      const wall = tileAt(hitX, hitY);
+      const hue = wall === 'D' ? 37 : wall === 'S' ? 342 : wall === 'C' ? 164 : wall === 'Z' ? 266 : 216;
+      context.fillStyle = 'hsl(' + hue + ' 39% ' + light + '%)';
+      context.fillRect(column, top, 2, wallHeight * (ceilingHeight + 0.5));
+      context.fillStyle = wall === 'D' ? '#ffd07d' : seam ? '#335b69' : '#78d8e8';
       context.fillRect(column, top + wallHeight * 0.21, 2, Math.max(1, wallHeight * 0.025));
+      if (prop) {
+        if (Math.abs(column - width / 2) <= 1 && prop.distance <= 1.65) target = prop;
+        const item = furniture[prop.tile];
+        const active = activeFurniture.has(prop.id);
+        const scale = height / (prop.distance * Math.cos(offset));
+        const farScale = height / (prop.end * Math.cos(offset));
+        const base = horizon + scale * eyeHeight;
+        const top = base - scale * item.height;
+        context.fillStyle = item.color;
+        context.fillRect(column, top, 2, base - top);
+        if (prop.side) {
+          context.fillStyle = '#0004';
+          context.fillRect(column, top, 2, base - top);
+        }
+        const farTop = horizon + farScale * (eyeHeight - item.height);
+        context.fillStyle = active && (prop.tile === 'T' || prop.tile === 'I') ? '#83ffef' : item.top;
+        context.fillRect(column, Math.min(top, farTop), 2, Math.max(1, Math.abs(top - farTop)));
+        if (prop.tile === 'C') {
+          context.fillStyle = active ? '#162c35' : '#9bccc2';
+          const drawer = active ? 0.18 : 0.035;
+          context.fillRect(column, top + scale * 0.12, 2, scale * drawer);
+        }
+        if (prop.tile === 'S') {
+          context.fillStyle = active ? '#da9aaf' : '#a95f77';
+          context.fillRect(column, Math.min(top, farTop) - scale * 0.08, 2, scale * 0.08);
+        }
+        if (prop.tile === 'T' && active) {
+          context.fillStyle = '#67f9ec70';
+          context.fillRect(column, Math.min(top, farTop) - scale * 0.13, 2, scale * 0.11);
+        }
+        if (prop.tile === 'I') {
+          context.fillStyle = active ? '#96ffef' : '#233442';
+          context.fillRect(column, top + scale * 0.08, 2, Math.max(1, scale * 0.025));
+        }
+      }
     }
+    if (furnitureButton) {
+      furnitureButton.hidden = !target && !sitting;
+      if (sitting) furnitureButton.textContent = 'Stand up (E)';
+      else if (target) {
+        const item = furniture[target.tile];
+        furnitureButton.textContent = (activeFurniture.has(target.id) ? item.undo : item.action) + ' (E)';
+      }
+    }
+    reticle?.classList.toggle('can-interact', Boolean(target || sitting));
+  }
+
+  function showFeedback(message: string) {
+    if (!furnitureFeedback) return;
+    furnitureFeedback.textContent = message;
+    window.clearTimeout(feedbackTimer);
+    feedbackTimer = window.setTimeout(() => { furnitureFeedback.textContent = ''; }, 1800);
+  }
+
+  function interact() {
+    if (sitting) {
+      sitting = false;
+      showFeedback('You stood up.');
+    } else if (target) {
+      const { tile, id } = target;
+      if (tile === 'S') {
+        sitting = true;
+        showFeedback('You sat on the couch.');
+      } else {
+        if (!activeFurniture.delete(id)) activeFurniture.add(id);
+        const active = activeFurniture.has(id);
+        const names: Record<string, string> = { T: 'Table display', I: 'Island lights' };
+        showFeedback(tile === 'C'
+          ? (active ? 'Drawer open.' : 'Drawer closed.')
+          : names[tile] + (active ? ' on.' : ' off.'));
+      }
+    }
+    drawView();
   }
 
   const keys: Record<string, string> = { w: 'ArrowUp', s: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight' };
+
+  function translate(dx: number, dy: number) {
+    const clearance = 0.16;
+    if ([-clearance, clearance].every((offset) => !isWall(x + dx + Math.sign(dx) * clearance, y + offset))) {
+      x += dx;
+    } else {
+      driftX = 0;
+    }
+    if ([-clearance, clearance].every((offset) => !isWall(x + offset, y + dy + Math.sign(dy) * clearance))) {
+      y += dy;
+    } else {
+      driftY = 0;
+    }
+  }
 
   function move(key: string, elapsed: number) {
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
       heading += (key === 'ArrowLeft' ? -2.2 : 2.2) * elapsed;
     } else if (key === 'ArrowUp' || key === 'ArrowDown') {
+      if (inZeroGravity() || sitting) return;
       const step = (key === 'ArrowUp' ? 2.6 : -2.6) * elapsed;
-      const nextX = x + Math.cos(heading) * step;
-      const nextY = y + Math.sin(heading) * step;
-      const clearance = 0.16;
-      if ([-clearance, clearance].every((offset) => !isWall(nextX + offset, y))) x = nextX;
-      if ([-clearance, clearance].every((offset) => !isWall(x, nextY + offset))) y = nextY;
-    } else {
-      return false;
+      translate(Math.cos(heading) * step, Math.sin(heading) * step);
     }
   }
 
@@ -135,15 +285,34 @@
   let lastTime = 0;
 
   function animate(time: number) {
+    frame = undefined;
     const elapsed = Math.min((time - lastTime) / 1000, 0.04);
     lastTime = time;
     for (const direction of new Set(heldKeys.values())) move(direction, elapsed);
+    if (inZeroGravity() && (driftX || driftY)) translate(driftX * elapsed, driftY * elapsed);
+    if (!inZeroGravity()) driftX = driftY = 0;
     drawView();
+    if (heldKeys.size || driftX || driftY) frame = requestAnimationFrame(animate);
+  }
+
+  function startAnimation() {
+    if (frame !== undefined) return;
+    lastTime = performance.now();
     frame = requestAnimationFrame(animate);
+  }
+
+  function push(angle: number) {
+    if (!inZeroGravity()) return;
+    driftX = Math.cos(angle) * 2.8;
+    driftY = Math.sin(angle) * 2.8;
+    if (Math.abs(driftX) < 0.001) driftX = 0;
+    if (Math.abs(driftY) < 0.001) driftY = 0;
+    startAnimation();
   }
 
   function releaseKeys() {
     heldKeys.clear();
+    driftX = driftY = 0;
     if (frame !== undefined) cancelAnimationFrame(frame);
     frame = undefined;
   }
@@ -152,9 +321,45 @@
     interior?.showModal();
     drawView();
   });
+  gravityAirlock?.addEventListener('click', () => {
+    doorOpen = true;
+    drawView();
+    interior?.querySelector<HTMLButtonElement>('[data-move="ArrowUp"]')?.focus();
+  });
   if (canvas) new ResizeObserver(drawView).observe(canvas);
+  furnitureButton?.addEventListener('click', interact);
+  canvas?.addEventListener('click', (event) => {
+    if (!inZeroGravity()) {
+      if (target || sitting) {
+        const bounds = canvas.getBoundingClientRect();
+        if (Math.abs(event.clientX - bounds.left - bounds.width / 2) <= 24 &&
+            Math.abs(event.clientY - bounds.top - bounds.height / 2) <= 24) interact();
+      }
+      return;
+    }
+    const bounds = canvas.getBoundingClientRect();
+    const column = (event.clientX - bounds.left) * canvas.width / bounds.width;
+    const offset = Math.atan((column - canvas.width / 2) / (canvas.height * 1.4));
+    const angle = heading + offset;
+    for (let distance = 0.05; distance <= 1.1; distance += 0.05) {
+      if (isWall(x + Math.cos(angle) * distance, y + Math.sin(angle) * distance)) {
+        push(angle + Math.PI);
+        break;
+      }
+    }
+  });
   interior?.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key.toLowerCase() === 'e' && (target || sitting)) {
+      event.preventDefault();
+      if (!event.repeat) interact();
+      return;
+    }
+    if (event.key.toLowerCase() === 'a' && inZeroGravity()) {
+      event.preventDefault();
+      if (!event.repeat) push(heading);
+      return;
+    }
     const direction = keys[event.key.toLowerCase()] ?? event.key;
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(direction)) return;
     event.preventDefault();
@@ -163,11 +368,10 @@
     if (frame !== undefined) return;
     move(direction, 1 / 60);
     drawView();
-    lastTime = performance.now();
-    frame = requestAnimationFrame(animate);
+    startAnimation();
   });
   window.addEventListener('keyup', (event) => {
-    if (heldKeys.delete(event.code) && heldKeys.size === 0) releaseKeys();
+    heldKeys.delete(event.code);
   });
   window.addEventListener('blur', releaseKeys);
   interior?.addEventListener('close', releaseKeys);
@@ -391,6 +595,62 @@
     box-shadow: 0 0 0.9rem #59eaff;
   }
   .interior { overflow: hidden; }
+  .room-status {
+    position: absolute;
+    top: 3rem;
+    left: 0.75rem;
+    max-width: calc(100% - 1.5rem);
+    padding: 0.45rem 0.65rem;
+    border-radius: 0.35rem;
+    background: #080e24dc;
+    text-align: left;
+    pointer-events: none;
+  }
+  .room-status p { margin: 0; font-size: 0.875rem; }
+  .room-name { font-weight: bold; }
+  .gravity-airlock {
+    position: absolute;
+    z-index: 2;
+    left: 50%;
+    top: 55%;
+    transform: translateX(-50%);
+    border-color: #ffd07d;
+  }
+  .furniture-action, .furniture-feedback {
+    position: absolute;
+    z-index: 2;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .furniture-action { top: 55%; }
+  .furniture-feedback {
+    top: 65%;
+    margin: 0;
+    padding: 0.3rem 0.5rem;
+    background: #080e24dc;
+    pointer-events: none;
+  }
+  .furniture-feedback:empty { display: none; }
+  .aim-reticle {
+    position: absolute;
+    z-index: 1;
+    left: 50%;
+    top: 50%;
+    width: 0.4rem;
+    height: 0.4rem;
+    transform: translate(-50%, -50%);
+    box-sizing: border-box;
+    border: 1px solid #e9faff;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px #080e24;
+    pointer-events: none;
+  }
+  .aim-reticle.can-interact {
+    width: 0.75rem;
+    height: 0.75rem;
+    border: 2px solid #96ffef;
+    box-shadow: 0 0 0.55rem #96ffef;
+  }
   .interior form { position: absolute; right: 0.75rem; bottom: 0.75rem; }
   .cockpit {
     display: block;
