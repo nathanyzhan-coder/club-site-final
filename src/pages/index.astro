@@ -55,7 +55,7 @@
             <button type="button" data-move="ArrowRight" aria-label="Turn right">→</button>
           </div>
           <details class="multiplayer">
-            <summary>Two-player multiplayer</summary>
+            <summary>Multiplayer (up to four players)</summary>
             <form id="multiplayer-form">
               <p id="peer-status" role="status">Host a game or enter a room code from your friend.</p>
               <label for="peer-code">Room code</label>
@@ -135,7 +135,8 @@
     return !'.lkz'.includes(tile) && !(tile === 'D' && doorOpen);
   }
 
-  let remotePlayer: { x: number; y: number } | undefined;
+  type Position = { x: number; y: number };
+  let remotePlayers: Position[] = [];
   const multiplayer = document.querySelector<HTMLFormElement>('#multiplayer-form')!;
   const peerCode = document.querySelector<HTMLInputElement>('#peer-code')!;
   const localCode = document.querySelector<HTMLInputElement>('#local-code')!;
@@ -145,18 +146,21 @@
   const resetButton = multiplayer.querySelector<HTMLButtonElement>('[data-peer="reset"]')!;
   const idleMessage = 'Host a game or enter a room code from your friend.';
   let peer: Peer | undefined;
-  let connection: DataConnection | undefined;
+  const connections = new Map<string, DataConnection>();
+  const guestPositions = new Map<string, Position>();
+  let hosting = false;
   let timer: number | undefined;
   let positionTimer: number | undefined;
 
   function disconnect(message: string) {
     const previous = peer;
     peer = undefined;
-    connection = undefined;
+    connections.clear();
+    guestPositions.clear();
     previous?.destroy();
     window.clearTimeout(timer);
     window.clearInterval(positionTimer);
-    remotePlayer = undefined;
+    remotePlayers = [];
     localCode.value = '';
     localCode.hidden = true;
     hostButton.disabled = joinButton.disabled = false;
@@ -165,38 +169,69 @@
     drawView();
   }
 
+  function validPosition(value: unknown): value is Position {
+    if (!value || typeof value !== 'object') return false;
+    const position = value as Position;
+    return Number.isFinite(position.x) && Number.isFinite(position.y) &&
+      '.lkzD'.includes(tileAt(position.x, position.y));
+  }
+
+  function sendPositions() {
+    for (const data of connections.values()) {
+      if (!data.open || data.bufferSize >= 4) continue;
+      const others = [...guestPositions].filter(([id]) => id !== data.peer).map(([, position]) => position);
+      data.send(hosting ? [{ x, y }, ...others] : { x, y });
+    }
+  }
+
   function attach(owner: Peer, data: DataConnection) {
-    if (peer !== owner || connection) {
+    if (peer !== owner || connections.has(data.peer) || connections.size >= (hosting ? 3 : 1)) {
       data.close();
       return;
     }
-    connection = data;
+    connections.set(data.peer, data);
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => disconnect('Connection timed out. Check the room code and try again.'), 15000);
+
+    function removeGuest() {
+      window.clearTimeout(deadline);
+      if (peer !== owner || connections.get(data.peer) !== data) return;
+      if (!hosting) {
+        disconnect('Connection ended. Check the code and make sure the host still has room.');
+        return;
+      }
+      connections.delete(data.peer);
+      guestPositions.delete(data.peer);
+      data.close();
+      remotePlayers = [...guestPositions.values()];
+      peerStatus.textContent = (remotePlayers.length + 1) + '/4 players. Share your room code to invite friends.';
+      drawView();
+    }
+
+    const deadline = window.setTimeout(removeGuest, 15000);
     data.on('open', () => {
       if (peer !== owner) return;
-      window.clearTimeout(timer);
-      peerStatus.textContent = 'Connected. Walk around to find each other.';
-      const send = () => {
-        if (data.open && data.bufferSize < 4) data.send({ x, y });
-      };
-      send();
-      positionTimer = window.setInterval(send, 50);
+      window.clearTimeout(deadline);
+      if (hosting) {
+        peerStatus.textContent = (1 + [...connections.values()].filter((link) => link.open).length) + '/4 players connected.';
+      } else {
+        peerStatus.textContent = 'Connected. Walk around to find the other players.';
+      }
+      sendPositions();
     });
     data.on('data', (value) => {
-      if (peer !== owner || !value || typeof value !== 'object') return;
-      const position = value as { x: number; y: number };
-      if (!Number.isFinite(position.x) || !Number.isFinite(position.y) ||
-        !'.lkzD'.includes(tileAt(position.x, position.y))) return;
-      remotePlayer = position;
+      if (peer !== owner) return;
+      if (hosting) {
+        if (!validPosition(value)) return;
+        guestPositions.set(data.peer, value);
+        remotePlayers = [...guestPositions.values()];
+      } else {
+        if (!Array.isArray(value) || value.length > 3 || !value.every(validPosition)) return;
+        remotePlayers = value;
+      }
       drawView();
     });
-    data.on('close', () => {
-      if (peer === owner) disconnect('The other player disconnected.');
-    });
-    data.on('error', () => {
-      if (peer === owner) disconnect('The connection failed. Try joining again.');
-    });
+    data.on('close', removeGuest);
+    data.on('error', removeGuest);
   }
 
   function startRoom(code?: string) {
@@ -204,6 +239,8 @@
     const roomId = 'space-x-club-' + roomCode;
     const owner = code ? new Peer() : new Peer(roomId);
     peer = owner;
+    hosting = !code;
+    positionTimer = window.setInterval(sendPositions, 50);
     hostButton.disabled = joinButton.disabled = true;
     resetButton.disabled = false;
     peerStatus.textContent = code ? 'Joining room…' : 'Creating room…';
@@ -217,7 +254,7 @@
       } else {
         localCode.value = roomCode;
         localCode.hidden = false;
-        peerStatus.textContent = 'Share your room code and keep this tab open.';
+        peerStatus.textContent = '1/4 players. Share your room code and keep this tab open.';
       }
     });
     owner.on('error', (error) => {
@@ -263,14 +300,21 @@
     context.fillStyle = floor;
     context.fillRect(0, horizon, width, horizon);
 
-    const dx = (remotePlayer?.x ?? x) - x;
-    const dy = (remotePlayer?.y ?? y) - y;
-    const forward = dx * Math.cos(heading) + dy * Math.sin(heading);
-    const sideways = -dx * Math.sin(heading) + dy * Math.cos(heading);
-    const playerCenter = width / 2 + height * 1.4 * sideways / forward;
-    const playerHeight = height * 0.8 / forward;
-    const playerWidth = height * 0.42 / forward;
-    const playerTop = horizon + height * eyeHeight / forward - playerHeight;
+    const players = remotePlayers.flatMap((position) => {
+      const dx = position.x - x;
+      const dy = position.y - y;
+      const forward = dx * Math.cos(heading) + dy * Math.sin(heading);
+      if (forward <= 0.2) return [];
+      const sideways = -dx * Math.sin(heading) + dy * Math.cos(heading);
+      const playerHeight = height * 0.8 / forward;
+      return [{
+        forward,
+        playerCenter: width / 2 + height * 1.4 * sideways / forward,
+        playerHeight,
+        playerWidth: height * 0.42 / forward,
+        playerTop: horizon + height * eyeHeight / forward - playerHeight,
+      }];
+    }).sort((a, b) => b.forward - a.forward);
 
     for (let column = 0; column < width; column += 2) {
       const offset = Math.atan((column - width / 2) / (height * 1.4));
@@ -343,7 +387,8 @@
         }
       }
 
-      if (forward > 0.2 && forward < correctedDistance && (!prop || forward < prop.distance * Math.cos(offset))) {
+      for (const { forward, playerCenter, playerWidth, playerTop, playerHeight } of players) {
+        if (forward >= correctedDistance || (prop && forward >= prop.distance * Math.cos(offset))) continue;
         const slice = Math.abs(column + 1 - playerCenter) / playerWidth;
         if (slice < 0.35) {
           context.fillStyle = '#f6b967';
