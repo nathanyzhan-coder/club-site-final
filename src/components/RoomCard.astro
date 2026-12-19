@@ -1,0 +1,45 @@
+---
+interface Props {
+  id: string;
+  name: string;
+  purpose: string;
+  help: string;
+}
+
+const { id, name, purpose, help } = Astro.props;
+const roomOrder = ['bridge', 'bedroom', 'living', 'kitchen', 'engineering', 'medbay', 'gravity'];
+const imageIndex = roomOrder.indexOf(id);
+const atlas = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/room-card-atlas.png`;
+const imagePosition = `${(imageIndex % 4) * 100 / 3}% ${Math.floor(imageIndex / 4) * 100}%`;
+---
+
+<section class="room-card" id={`room-card-${id}`} aria-labelledby={`room-title-${id}`} hidden>
+  <h3 id={`room-title-${id}`}>{name}</h3>
+  {imageIndex >= 0 && (
+    <div class="room-picture" aria-hidden="true"
+      style={{ backgroundImage: `url("${atlas}")`, backgroundPosition: imagePosition }}></div>
+  )}
+  <p>{purpose}</p>
+  <p>{help}</p>
+  <slot />
+</section>
+
+<style>
+  .room-card {
+    margin-top: 0.5rem;
+    padding: 0.5rem;
+    border: 1px solid #8dfcff60;
+    border-radius: 0.35rem;
+    background: #0c273aaa;
+  }
+  h3, p { margin: 0 0 0.25rem; font-size: inherit; }
+  p:last-child { margin-bottom: 0; }
+  .room-picture {
+    aspect-ratio: 1;
+    margin-bottom: 0.45rem;
+    border-radius: 0.25rem;
+    background-color: #102438;
+    background-repeat: no-repeat;
+    background-size: 400% 200%;
+  }
+</style>

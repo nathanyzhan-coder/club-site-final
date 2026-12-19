@@ -1,3 +1,22 @@
+---
+import RoomCard from '../components/RoomCard.astro';
+
+const roomCards = [
+  { id: 'bridge', name: 'Bridge', purpose: 'The ship’s starting room and main junction.', help: 'Follow the hall south to the other rooms, or head west to the bedroom.' },
+  { id: 'bedroom', name: 'Bedroom', purpose: 'Rest in a named sleep pod or sit in an armchair.', help: 'Face a pod or chair and press E. Press E again to wake up or stand.' },
+  { id: 'living', name: 'Living room', purpose: 'A lounge on the west side of the upper deck.', help: 'Press E while facing a couch to sit, or face the coffee table to toggle its display.' },
+  { id: 'kitchen', name: 'Kitchen', purpose: 'Cook meals on the east side of the upper deck.', help: 'Choose a recipe below and open the fridge with E. Click each ingredient to pick it up.' },
+  { id: 'engineering', name: 'Engineering', purpose: 'The machinery room on the west side of the lower deck.', help: 'Reach it from the lower hall or via the passage south of the living room.' },
+  { id: 'medbay', name: 'Medbay', purpose: 'The medical room on the east side of the lower deck.', help: 'Reach it from the lower hall or via the passage south of the kitchen.' },
+  { id: 'gravity', name: 'Zero-gravity room', purpose: 'A tall room for floating, through the south airlock.', help: 'Open the airlock with E. Press W to push forward, or click a nearby wall to push away. Float to the far end and press E at the deck hatch to reach Deck 2.' },
+  { id: 'hydroponics', name: 'Hydroponics', purpose: 'The growing room at the west end of Deck 2.', help: 'Follow the west branch from the science lab.' },
+  { id: 'science-lab', name: 'Science lab', purpose: 'The lab at the center of the T on Deck 2.', help: 'Go north from the cargo bay.' },
+  { id: 'observatory', name: 'Observatory', purpose: 'The viewing room at the east end of Deck 2.', help: 'Follow the east branch from the science lab.' },
+  { id: 'cargo-bay', name: 'Cargo bay', purpose: 'The storage room along the center corridor on Deck 2.', help: 'Take the center corridor north from the crew lounge.' },
+  { id: 'crew-lounge', name: 'Crew lounge', purpose: 'The gathering room just past the Deck 2 hatch.', help: 'The hatch at the south end returns to the zero-gravity room.' },
+];
+---
+
 <!doctype html>
 <html lang="en">
   <head>
@@ -22,30 +41,129 @@
       <dialog aria-labelledby="interior-title">
         <div class="interior">
           <h2 id="interior-title">Inside space_X culb</h2>
-          <div class="room-status">
-            <p class="room-name" role="status">Main corridor</p>
-            <p>Living room west · Kitchen east · Zero-gravity north</p>
-          </div>
           <button class="gravity-airlock" type="button" hidden>Open zero-gravity airlock</button>
+          <button class="deck-transfer" type="button" hidden></button>
           <button class="furniture-action" type="button" hidden></button>
           <p class="furniture-feedback" role="status"></p>
           <span class="aim-reticle" aria-hidden="true"></span>
-          <canvas class="cockpit" width="480" height="270" role="img" aria-label="First-person view of the ship corridors"></canvas>
+          <canvas class="cockpit" width="640" height="360" role="img" aria-label="First-person view of the ship rooms and corridors"></canvas>
+          <div class="held-knife" aria-hidden="true" hidden><span></span></div>
+          <div class="sleep-view" hidden>
+            <p class="sleep-pod-name"></p>
+            <p>Sleeping</p>
+            <div class="dream-scene" aria-hidden="true">
+              <div class="dream-stars">
+                {Array.from({ length: 86 }, (_, index) => (
+                  <i style={`--x:${(index * 37.37 + 11) % 100}%;--y:${(index * 23.17 + index * index * 0.71 + 7) % 100}%;--delay:${-(index % 13) * 0.31}s;--size:${1 + (index % 3)}px`}></i>
+                ))}
+              </div>
+              <div class="dream-asteroid" style="--x:23%;--y:55%;--size:7rem;--delay:-2s"></div>
+              <div class="dream-asteroid" style="--x:43%;--y:26%;--size:5rem;--delay:-5s"></div>
+              <div class="dream-asteroid" style="--x:59%;--y:72%;--size:9rem;--delay:-1s"></div>
+              <div class="dream-asteroid" style="--x:78%;--y:40%;--size:6rem;--delay:-8s"></div>
+              <div class="dream-asteroid" style="--x:89%;--y:61%;--size:4rem;--delay:-4s"></div>
+              <div class="dream-ship"></div>
+            </div>
+          </div>
           <div class="wrist-display">
-            <div class="hologram">
+            <div class="hologram" id="wrist-hologram">
+              <div class="wrist-clock">
+                <time id="wrist-date"></time>
+                <time id="wrist-time"></time>
+              </div>
+              <p class="room-name" role="status">Bridge</p>
+              <div class="cook-panel" hidden>
+                <p class="cook-objective" role="status"></p>
+                <p class="cook-progress" role="status"></p>
+                <button class="cook-action" type="button" hidden></button>
+              </div>
+              <h3 id="ship-map-title">Ship map · Deck 1</h3>
+              <canvas class="wrist-map" role="img" aria-label="Labeled ship map with a marker for your position and facing direction"></canvas>
+              <details class="wrist-directions">
+                <summary>Room</summary>
+                <div class="room-buttons" role="group" aria-label="Ship rooms">
+                  {roomCards.map(({ id, name }) => (
+                    <button type="button" data-room={id} aria-controls={`room-card-${id}`} aria-pressed="false">{name}</button>
+                  ))}
+                </div>
+                {roomCards.map((room) => (
+                  <RoomCard {...room}>
+                    {room.id === 'kitchen' && <div class="recipe-guide">
+                    <label for="ship-recipe">Recipe</label>
+                    <select id="ship-recipe">
+                      <option value="stirFry">Veggie stir-fry</option>
+                      <option value="skillet">Mushroom and pepper skillet</option>
+                      <option value="hash">Potato hash</option>
+                    </select>
+                    <p class="recipe-ingredients"></p>
+                    <p class="recipe-steps"></p>
+                    <h4>Cooking objective</h4>
+                    <p>Cook each recipe once.</p>
+                    <ul class="recipe-checklist"></ul>
+                    </div>}
+                  </RoomCard>
+                ))}
+              </details>
               <h3>Movement</h3>
               <div class="walking-guide">
-                <p><kbd>W</kbd> <kbd>S</kbd> Walk</p>
-                <p><kbd>A</kbd> <kbd>D</kbd> Turn</p>
-                <p>Arrow keys also work</p>
+                <p><kbd>W</kbd> <kbd>S</kbd> Forward and back</p>
+                <p><kbd>A</kbd> <kbd>D</kbd> Move left and right</p>
+                <p><kbd>←</kbd> <kbd>→</kbd> Turn</p>
               </div>
               <div class="gravity-guide" hidden>
-                <p><kbd>A</kbd> Push forward</p>
+                <p><kbd>W</kbd> <kbd>S</kbd> Push forward and back</p>
+                <p><kbd>A</kbd> <kbd>D</kbd> Push left and right</p>
                 <p><kbd>←</kbd> <kbd>→</kbd> Turn</p>
                 <p>Click a nearby wall to push off it.</p>
+                <p>Float to the far hatch and press <kbd>E</kbd> for Deck 2.</p>
               </div>
+              <details class="multiplayer">
+                <summary>Multiplayer · 10 players</summary>
+                <form id="multiplayer-form">
+                  <p id="peer-status" role="status">Host a game or enter a room code from your friend.</p>
+                  <label for="peer-code">Room code</label>
+                  <input id="peer-code" maxlength="10" spellcheck="false" autocomplete="off" />
+                  <div class="peer-actions">
+                    <button type="button" data-peer="host">Host game</button>
+                    <button type="submit" data-peer="join">Join game</button>
+                    <button type="button" data-peer="reset" disabled>Disconnect</button>
+                  </div>
+                  <label for="local-code">Your room code</label>
+                  <input id="local-code" readonly hidden />
+                </form>
+                <form class="ship-chat" hidden>
+                  <div class="chat-log" role="log" aria-label="Room chat"></div>
+                  <label for="chat-message">Message</label>
+                  <input id="chat-message" maxlength="240" autocomplete="off" />
+                  <div class="chat-emojis" role="group" aria-label="Add an emoji">
+                    <button type="button" aria-label="Rocket">&#x1F680;</button>
+                    <button type="button" aria-label="Star">&#x2B50;</button>
+                    <button type="button" aria-label="Laugh">&#x1F602;</button>
+                    <button type="button" aria-label="Wave">&#x1F44B;</button>
+                    <button type="button" aria-label="Heart">&#x2764;&#xFE0F;</button>
+                  </div>
+                  <button type="submit">Send</button>
+                </form>
+              </details>
+              <details class="hologram-settings">
+                <summary>Settings</summary>
+                <div class="hologram-sliders">
+                  <label for="hologram-width">Width <output for="hologram-width">100%</output></label>
+                  <input id="hologram-width" type="range" min="80" max="155" step="5" value="100" data-css-property="--hologram-width" />
+                  <label for="hologram-height">Height <output for="hologram-height">70%</output></label>
+                  <input id="hologram-height" type="range" min="40" max="100" step="5" value="70" data-css-property="--hologram-height" />
+                  <label for="hologram-transparency">Transparency <output for="hologram-transparency">0%</output></label>
+                  <input id="hologram-transparency" type="range" min="0" max="55" step="5" value="0" data-css-property="--hologram-opacity" />
+                </div>
+                <label class="hologram-option"><input id="mobile-movement" type="checkbox" checked /> On-screen movement</label>
+                <label class="hologram-option"><input id="interaction-popups" type="checkbox" checked /> Interaction pop-ups</label>
+              </details>
             </div>
-            <div class="spacesuit-arm" aria-hidden="true"><span></span></div>
+            <div class="spacesuit-arm">
+              <canvas class="suit-model" width="800" height="200" aria-hidden="true" hidden></canvas>
+              <button class="hologram-toggle" type="button" aria-label="Wrist hologram" aria-controls="wrist-hologram" aria-pressed="true" aria-keyshortcuts="H" title="Toggle hologram (H)">H</button>
+            </div>
+            <button class="hologram-restore" type="button" aria-controls="wrist-hologram" aria-keyshortcuts="H" hidden>Show hologram</button>
           </div>
 
           <div class="movement" aria-label="Movement controls" role="group">
@@ -54,21 +172,6 @@
             <button type="button" data-move="ArrowDown" aria-label="Walk backward">↓</button>
             <button type="button" data-move="ArrowRight" aria-label="Turn right">→</button>
           </div>
-          <details class="multiplayer">
-            <summary>Multiplayer (up to four players)</summary>
-            <form id="multiplayer-form">
-              <p id="peer-status" role="status">Host a game or enter a room code from your friend.</p>
-              <label for="peer-code">Room code</label>
-              <input id="peer-code" maxlength="10" spellcheck="false" autocomplete="off" />
-              <div class="peer-actions">
-                <button type="button" data-peer="host">Host game</button>
-                <button type="submit" data-peer="join">Join game</button>
-                <button type="button" data-peer="reset" disabled>Disconnect</button>
-              </div>
-              <label for="local-code">Your room code</label>
-              <input id="local-code" readonly hidden />
-            </form>
-          </details>
           <form method="dialog">
             <button type="submit">Exit ship</button>
           </form>
@@ -80,43 +183,321 @@
 
 <script>
   import Peer, { type DataConnection } from 'peerjs';
+  import fixtureProfiles from '../lib/fixture-profiles.json';
+  import { loadShipModelRenderer, type ShipModel } from '../lib/ship-model-renderer';
   const airlock = document.querySelector<HTMLButtonElement>('.airlock');
   const interior = document.querySelector('dialog');
   const canvas = document.querySelector<HTMLCanvasElement>('.cockpit');
   const context = canvas?.getContext('2d');
+  const wristMap = document.querySelector<HTMLCanvasElement>('.wrist-map');
+  const mapTitle = document.querySelector('#ship-map-title');
+  const mapContext = wristMap?.getContext('2d');
+  const hologram = document.querySelector<HTMLElement>('#wrist-hologram');
+  const hologramToggle = document.querySelector<HTMLButtonElement>('.hologram-toggle');
+  const hologramRestore = document.querySelector<HTMLButtonElement>('.hologram-restore');
+  const suitArm = document.querySelector<HTMLElement>('.spacesuit-arm');
+  const wristDate = document.querySelector<HTMLTimeElement>('#wrist-date');
+  const wristTime = document.querySelector<HTMLTimeElement>('#wrist-time');
+  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+  const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
+  let clockTimer: number | undefined;
+
+  function updateClock() {
+    if (!wristDate || !wristTime) return;
+    const now = new Date();
+    const shipDate = new Date(now);
+    shipDate.setFullYear(now.getFullYear() + 1000);
+    wristDate.textContent = dateFormat.format(shipDate);
+    wristTime.textContent = timeFormat.format(now);
+    wristDate.dateTime = [shipDate.getFullYear(), shipDate.getMonth() + 1, shipDate.getDate()]
+      .map((part) => String(part).padStart(2, '0')).join('-');
+    wristTime.dateTime = [now.getHours(), now.getMinutes()]
+      .map((part) => String(part).padStart(2, '0')).join(':');
+  }
+
+  for (const slider of document.querySelectorAll<HTMLInputElement>('.hologram-sliders input')) {
+    const property = slider.dataset.cssProperty;
+    if (!property) continue;
+    const output = slider.parentElement?.querySelector<HTMLOutputElement>('output[for="' + slider.id + '"]');
+    const isHeight = slider.id === 'hologram-height';
+    const key = 'space-x-' + slider.id + (isHeight ? '-viewport' : '');
+    try {
+      const saved = localStorage.getItem(key) ??
+        (slider.id === 'hologram-width' ? localStorage.getItem('space-x-hologram-size') : null);
+      if (saved !== null) slider.value = saved;
+      else if (isHeight) {
+        const previousHeight = localStorage.getItem('space-x-hologram-height');
+        if (previousHeight !== null) slider.valueAsNumber = Number(previousHeight) * 0.7;
+      }
+    } catch {
+      // Settings still work when browser storage is unavailable.
+    }
+    const apply = () => {
+      const value = slider.valueAsNumber / 100;
+      if (output) output.value = slider.value + '%';
+      hologram?.style.setProperty(property, String(property === '--hologram-opacity' ? 1 - value : value));
+    };
+    apply();
+    slider.addEventListener('input', () => {
+      apply();
+      try { localStorage.setItem(key, slider.value); } catch { /* Browser storage is optional. */ }
+    });
+  }
+
+  function toggleHologram() {
+    if (!hologram || !hologramToggle || !hologramRestore || !suitArm) return;
+    const focusWasInside = hologram.contains(document.activeElement) || suitArm.contains(document.activeElement);
+    const restoreHadFocus = document.activeElement === hologramRestore;
+    hologram.hidden = !hologram.hidden;
+    hologramToggle.setAttribute('aria-pressed', String(!hologram.hidden));
+    suitArm.toggleAttribute('data-lowered', hologram.hidden);
+    suitArm.inert = hologram.hidden;
+    hologramRestore.hidden = !hologram.hidden;
+    if (hologram.hidden && focusWasInside) hologramRestore.focus({ preventScroll: true });
+    if (!hologram.hidden) {
+      if (restoreHadFocus) hologramToggle.focus({ preventScroll: true });
+      updateClock();
+      drawWristMap();
+    }
+  }
+  hologramToggle?.addEventListener('click', toggleHologram);
+  hologramRestore?.addEventListener('click', toggleHologram);
   const roomName = document.querySelector('.room-name');
   const gravityAirlock = document.querySelector<HTMLButtonElement>('.gravity-airlock');
+  const deckTransferButton = document.querySelector<HTMLButtonElement>('.deck-transfer');
   const gravityGuide = document.querySelector<HTMLElement>('.gravity-guide');
   const walkingGuide = document.querySelector<HTMLElement>('.walking-guide');
   const furnitureButton = document.querySelector<HTMLButtonElement>('.furniture-action');
+  const cookButton = document.querySelector<HTMLButtonElement>('.cook-action');
+  const cookPanel = document.querySelector<HTMLElement>('.cook-panel');
+  const heldKnife = document.querySelector<HTMLElement>('.held-knife');
+  const cookProgress = document.querySelector<HTMLElement>('.cook-progress');
+  type MealStage = 'empty' | 'ingredients' | 'chopped' | 'cooking' | 'onHeat' | 'ready' | 'burned';
+  let meal: MealStage = 'empty';
+  const burnWindowSeconds = 5;
+  let readyAt = 0;
+  let burnAt = 0;
+  let heatTimer: number | undefined;
+  let heatSeconds = 0;
+  const carriedIngredients: number[] = [];
+  const boardIngredients: number[] = [];
+  const recipes = {
+    stirFry: {
+      name: 'Veggie stir-fry', ingredients: 'Carrots, broccoli, and red pepper', cuts: 3, seconds: 4,
+      colors: [['#c16835', '#ffba67'], ['#508944', '#9ec268'], ['#a83c42', '#ee7770']],
+    },
+    skillet: {
+      name: 'Mushroom and pepper skillet', ingredients: 'Mushrooms, peppers, and onion', cuts: 4, seconds: 5,
+      colors: [['#80664e', '#c2a387'], ['#a83c42', '#ee7770'], ['#aaa094', '#eee0c3']],
+    },
+    hash: {
+      name: 'Potato hash', ingredients: 'Potatoes, onion, and green pepper', cuts: 5, seconds: 6,
+      colors: [['#a48548', '#ecd58c'], ['#aaa094', '#eee0c3'], ['#508944', '#9ec268']],
+    },
+  };
+  type RecipeId = keyof typeof recipes;
+  let recipeId: RecipeId = 'stirFry';
+  let recipe = recipes[recipeId];
+  const completedRecipes = new Set<RecipeId>();
+  const objectiveStorageKey = 'space-x-cooking-objective';
+  const recipeIds = Object.keys(recipes) as RecipeId[];
+  const cookObjective = document.querySelector('.cook-objective');
+  const recipeChecklist = document.querySelector('.recipe-checklist');
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(objectiveStorageKey) ?? '[]');
+    if (Array.isArray(saved)) {
+      for (const id of recipeIds) if (saved.includes(id)) completedRecipes.add(id);
+    }
+  } catch { /* Progress still works when browser storage is unavailable. */ }
+
+  function updateCookingObjective() {
+    const count = completedRecipes.size;
+    if (cookObjective) cookObjective.textContent = count === recipeIds.length
+      ? 'Objective complete! All three recipes cooked.'
+      : 'Objective: cook all three recipes (' + count + '/' + recipeIds.length + ').';
+    if (recipeChecklist) {
+      const entries = recipeIds.map((id) => {
+        const entry = document.createElement('li');
+        entry.textContent = (completedRecipes.has(id) ? 'Cooked: ' : 'To cook: ') + recipes[id].name;
+        return entry;
+      });
+      recipeChecklist.replaceChildren(...entries);
+    }
+  }
+  updateCookingObjective();
+
+  function completeRecipe(id: RecipeId) {
+    if (completedRecipes.has(id)) return;
+    completedRecipes.add(id);
+    try { localStorage.setItem(objectiveStorageKey, JSON.stringify([...completedRecipes])); }
+    catch { /* Browser storage is optional. */ }
+    updateCookingObjective();
+  }
+  const recipePicker = document.querySelector<HTMLSelectElement>('#ship-recipe');
+  const recipeIngredients = document.querySelector('.recipe-ingredients');
+  const recipeSteps = document.querySelector('.recipe-steps');
+  const cutDuration = 280;
+  let cuts = 0;
+  let knifeEquipped = false;
+  let choppingBoard: string | undefined;
+  let cutInProgress = false;
+  const roomButtons = document.querySelectorAll<HTMLButtonElement>('[data-room]');
+  const cards = document.querySelectorAll<HTMLElement>('.room-card');
+  function updateRecipeGuide() {
+    if (recipeIngredients) recipeIngredients.textContent = 'Ingredients: ' + recipe.ingredients + '.';
+    if (recipeSteps) recipeSteps.textContent = 'Carry all three ingredients to the board with the spoon. Click the board to put each ingredient down, then pick up the knife and make ' + recipe.cuts +
+      ' cuts, then cook on the stove for ' + recipe.seconds + ' seconds. Once done, take the pan off the heat within ' +
+      burnWindowSeconds + ' seconds.';
+  }
+  updateRecipeGuide();
+  recipePicker?.addEventListener('change', () => {
+    const choice = recipeIds.find((id) => id === recipePicker.value);
+    if (!choice || meal !== 'empty' || carriedIngredients.length || boardIngredients.length) return;
+    recipeId = choice;
+    recipe = recipes[choice];
+    updateRecipeGuide();
+    drawView();
+  });
+  for (const button of roomButtons) {
+    button.addEventListener('click', () => {
+      for (const item of roomButtons) item.setAttribute('aria-pressed', String(item === button));
+      for (const card of cards) card.hidden = card.id !== button.getAttribute('aria-controls');
+    });
+  }
   const furnitureFeedback = document.querySelector('.furniture-feedback');
+  const sleepView = document.querySelector<HTMLElement>('.sleep-view');
+  const sleepPodName = document.querySelector('.sleep-pod-name');
   const reticle = document.querySelector('.aim-reticle');
+  const plantTube = { height: 0.54, color: '#42665b', top: '#a7e0d5', action: '', undo: '' };
   const furniture: Record<string, { height: number; color: string; top: string; action: string; undo: string }> = {
     S: { height: 0.38, color: '#85455c', top: '#cb8095', action: 'Sit on couch', undo: 'Stand up' },
-    T: { height: 0.27, color: '#795339', top: '#c29165', action: 'Turn on table display', undo: 'Turn off table display' },
+    U: { height: 0.39, color: '#68517e', top: '#bda2d0', action: 'Sit in armchair', undo: 'Stand up' },
+    B: { height: 0.42, color: '#653047', top: '#bb8290', action: 'Sleep in pod', undo: 'Wake up' },
+    P: plantTube,
+    T: { height: 0.27, color: '#263d4b', top: '#63808a', action: 'Turn on table display', undo: 'Turn off table display' },
     C: { height: 0.55, color: '#2d7169', top: '#a9c9bf', action: 'Open counter drawer', undo: 'Close counter drawer' },
     I: { height: 0.46, color: '#526979', top: '#b9d3db', action: 'Turn on island lights', undo: 'Turn off island lights' },
+    F: { height: 1.04, color: '#a2b9c4', top: '#c7dbe1', action: 'Open fridge', undo: 'Close fridge' },
+    O: { height: 0.58, color: '#414e5c', top: '#67798b', action: 'Open oven', undo: 'Close oven' },
   };
   const activeFurniture = new Set<string>();
   let target: { tile: string; id: string } | undefined;
-  let sitting = false;
+  let restingOn: 'S' | 'B' | 'U' | undefined;
+  let seatedAt: string | undefined;
+  let standingPosition: { x: number; y: number; heading: number } | undefined;
   let feedbackTimer: number | undefined;
-  const deck = [
-    '###############',
-    '####ZzzzzzzZ###',
-    '####zzzzzzzz###',
-    '####ZzzzzzzZ###',
-    '#######D#######',
-    '#SSlll#.#kkkkC#',
-    '#llTll#.#kkIkC#',
-    '#llllll.kkkkkk#',
-    '#Sllll#.#kkTkC#',
-    '#lllll#.#kkkkC#',
-    '#######.#######',
-    '###############',
+  const firstDeck = [
+    '#BBBBBBB#################',
+    '#PrrrrrrP#bbbbb##########',
+    '#Urrrrrrr.bbbbb##########',
+    '#PrrrrrrP#bbbbb##########',
+    '#BBBBBBB####.############',
+    '##SSllll####.####kkkkkF##',
+    '##llllll.........kkkkkC##',
+    '##lllTll####.####kkIkkC##',
+    '##llllll####.####kkkkkO##',
+    '####.#######.#######.####',
+    '####.#######.#######.####',
+    '##eeeeee####.####mmmmmm##',
+    '##eeeeee####.####mmmmmm##',
+    '##eeeeee.........mmmmmm##',
+    '##eeeeee####.####mmmmmm##',
+    '##eeeeee####D####mmmmmm##',
+    '#########zzzzzzz#########',
+    '#########ZzzzzzZ#########',
+    '#########zzzzzzz#########',
+    '#########zzzzzzz#########',
+    '#########################',
   ];
-  let x = 7.5;
-  let y = 10.5;
+  // The two decks share map coordinates for movement and multiplayer, with a solid row between them.
+  const secondDeckStart = firstDeck.length;
+  const secondDeck = [
+    '#########################',
+    '###hhhhh##sssss##vvvvv###',
+    '###hhhhh..sssss..vvvvv###',
+    '###hhhhh##sssss##vvvvv###',
+    '############.############',
+    '##########ggggg##########',
+    '##########ggggg##########',
+    '##########ggggg##########',
+    '############.############',
+    '##########fffff##########',
+    '##########fffff##########',
+    '##########fffff##########',
+    '############.############',
+    '#########################',
+  ];
+  const deck = [...firstDeck, ...secondDeck];
+  const gravityHatch = { x: 12.5, y: 19.1 };
+  const upperHatch = { x: 12.5, y: secondDeckStart + 12.48 };
+  function isDeckHatchWall(column: number, row: number) {
+    return column === Math.floor(gravityHatch.x) && (row === firstDeck.length - 1 || row === deck.length - 1);
+  }
+  const rooms: Record<string, { name: string; floor: string }> = {
+    b: { name: 'Bridge', floor: '#4c6d90' },
+    r: { name: 'Bedroom', floor: '#6d588c' },
+    l: { name: 'Living room', floor: '#765665' },
+    k: { name: 'Kitchen', floor: '#3e7972' },
+    e: { name: 'Engineering', floor: '#796447' },
+    m: { name: 'Medbay', floor: '#497868' },
+    z: { name: 'Zero-gravity room', floor: '#534e94' },
+    h: { name: 'Hydroponics', floor: '#3f7856' },
+    s: { name: 'Science lab', floor: '#3d7987' },
+    v: { name: 'Observatory', floor: '#4d6190' },
+    g: { name: 'Cargo bay', floor: '#887049' },
+    f: { name: 'Crew lounge', floor: '#82556b' },
+  };
+  const doorRow = deck.findIndex((row) => row.includes('D'));
+  const doorColumn = deck[doorRow].indexOf('D');
+  const podNames = [
+    'Aurora', 'Comet', 'Nova', 'Orion', 'Vega', 'Luna', 'Atlas',
+    'Sol', 'Lyra', 'Titan', 'Cosmo', 'Sirius', 'Astra', 'Celeste',
+  ];
+  const podSigns = new Map<string, { name: string; image: HTMLCanvasElement }>();
+  let podIndex = 0;
+  for (const [row, tiles] of deck.entries()) {
+    for (const [column, tile] of [...tiles].entries()) {
+      if (tile !== 'B') continue;
+      const name = podNames[podIndex] + '-' + String(++podIndex).padStart(2, '0');
+      const image = document.createElement('canvas');
+      image.width = 128;
+      image.height = 24;
+      const sign = image.getContext('2d');
+      if (sign) {
+        sign.fillStyle = '#172132';
+        sign.fillRect(0, 0, image.width, image.height);
+        sign.fillStyle = '#f4dcc0';
+        sign.font = 'bold 17px monospace';
+        sign.textAlign = 'center';
+        sign.textBaseline = 'middle';
+        sign.fillText(name, image.width / 2, image.height / 2);
+      }
+      podSigns.set(column + ':' + row, { name, image });
+    }
+  }
+  const mapScale = 8;
+  const firstDeckLabels = [
+    { name: 'Bridge', x: 12.5, y: 2.5 },
+    { name: 'Bedroom', x: 5, y: 2.5 },
+    { name: 'Living room', x: 5, y: 6.5 },
+    { name: 'Kitchen', x: 20, y: 6.5 },
+    { name: 'Engineering', x: 5, y: 13.5 },
+    { name: 'Medbay', x: 20, y: 13.5 },
+    { name: 'Zero-G', x: 12.5, y: 18 },
+  ];
+  const secondDeckLabels = [
+    { name: 'Hydroponics', x: 5.5, y: 2.5 },
+    { name: 'Science lab', x: 12.5, y: 2.5 },
+    { name: 'Observatory', x: 19.5, y: 2.5 },
+    { name: 'Cargo bay', x: 12.5, y: 6.5 },
+    { name: 'Crew lounge', x: 12.5, y: 10.5 },
+  ];
+  if (wristMap) {
+    wristMap.width = deck[0].length * mapScale;
+    wristMap.height = firstDeck.length * mapScale;
+  }
+  let x = 12.5;
+  let y = 3.35;
   let heading = -Math.PI / 2;
   let doorOpen = false;
   let driftX = 0;
@@ -130,12 +511,455 @@
     return deck[Math.floor(py)]?.[Math.floor(px)] ?? '#';
   }
 
-  function isWall(px: number, py: number) {
-    const tile = tileAt(px, py);
-    return !'.lkz'.includes(tile) && !(tile === 'D' && doorOpen);
+  type Bounds = [left: number, top: number, right: number, bottom: number];
+  type FixtureProfile = keyof typeof fixtureProfiles;
+  type FixtureFace = { panel: number; side: 'north' | 'south' | 'west' };
+  type SolidPart = { bounds: Bounds; low: number; high: number; color: string; topColor?: string; pick?: 'knife' | 'prep-board' | number; fixture?: FixtureFace; profile?: FixtureProfile };
+  type HitArea = { column: number; top: number; bottom: number };
+  const knifeHitAreas: HitArea[] = [];
+  const vegetableHitAreas: HitArea[] = [];
+  const prepBoardHitAreas: HitArea[] = [];
+  const ingredientHitAreas: (HitArea & { ingredient: number; fromBoard: boolean })[] = [];
+  const carpet: Bounds = [2, 1.65, 8.5, 3.35];
+  const carpetCenter: Bounds = [2.15, 1.76, 8.35, 3.24];
+  const loungeCarpet: Bounds = [2.55, 5.85, 7.6, 8.65];
+  const loungeCarpetCenter: Bounds = [2.68, 5.98, 7.47, 8.52];
+  const rugs = [
+    [carpet, '#a37b69'], [carpetCenter, '#592a40'],
+    [loungeCarpet, '#a37b69'], [loungeCarpetCenter, '#592a40'],
+  ] as const;
+  const tubeRadius = 0.135;
+
+  function tubeCenter(column: number, row: number) {
+    return [column + (column === 1 ? 0.25 : 0.75), row + (row === 1 ? 0.25 : 0.75)];
   }
 
-  type Position = { x: number; y: number };
+  function chairParts(column: number, row: number) {
+    if (row === 2) {
+      const parts = chairParts(column, 1);
+      return [-0.34, 0.46].flatMap((offset) =>
+        parts.map(({ bounds: [left, top, right, bottom], ...part }) => ({
+          ...part,
+          bounds: [
+            column + top - 1,
+            row + offset + (left - column) * 0.9,
+            column + bottom - 1,
+            row + offset + (right - column) * 0.9,
+          ] as Bounds,
+        })));
+    }
+    const left = column + 0.12;
+    const right = column + 0.88;
+    const top = row + (row === 1 ? 0.04 : 0.42);
+    const bottom = row + (row === 1 ? 0.58 : 0.96);
+    const parts: SolidPart[] = [
+      { bounds: [left, top, right, bottom], low: 0, high: 0.34, color: '#68517e' },
+      { bounds: [left + 0.11, top, right - 0.11, bottom], low: 0.34, high: 0.43, color: '#cfb5df' },
+      { bounds: [left, top, left + 0.13, bottom], low: 0.34, high: 0.53, color: '#a88bbd' },
+      { bounds: [right - 0.13, top, right, bottom], low: 0.34, high: 0.53, color: '#a88bbd' },
+      { bounds: [left, row === 1 ? top : bottom - 0.13, right, row === 1 ? top + 0.13 : bottom], low: 0.43, high: 0.71, color: '#9375aa' },
+    ];
+    return parts.map((part): SolidPart => ({ ...part, profile: 'beveled' }));
+  }
+
+  function couchParts(left: number, right: number, row: number, facesSouth: boolean) {
+    const top = row + (facesSouth ? 0.05 : 0.3);
+    const bottom = row + (facesSouth ? 0.7 : 0.95);
+    const parts: ReturnType<typeof chairParts> = [
+      { bounds: [left, top, right, bottom], low: 0, high: 0.33, color: '#85455c' },
+      { bounds: [left + 0.13, top, right - 0.13, bottom], low: 0.33, high: 0.41, color: '#cb8095' },
+      { bounds: [left, top, left + 0.15, bottom], low: 0.33, high: 0.56, color: '#a95f77' },
+      { bounds: [right - 0.15, top, right, bottom], low: 0.33, high: 0.56, color: '#a95f77' },
+      { bounds: [left, facesSouth ? top : bottom - 0.14, right, facesSouth ? top + 0.14 : bottom],
+        low: 0.41, high: 0.72, color: '#995570' },
+    ];
+    return parts.map((part): SolidPart => ({ ...part, profile: 'beveled' }));
+  }
+
+  const armchairParts = chairParts(1, 2);
+  const seating = [
+    { tile: 'U', id: 'chair-1', facing: 0, parts: armchairParts.slice(0, 5) },
+    { tile: 'U', id: 'chair-2', facing: 0, parts: armchairParts.slice(5) },
+    { tile: 'S', id: '2:5', facing: Math.PI / 2, parts: couchParts(2.08, 3.92, 5, true) },
+    { tile: 'S', id: '2:8', facing: -Math.PI / 2, parts: couchParts(2.08, 2.92, 8, false) },
+  ];
+  function roomProp(id: string, x: number, y: number,
+    pieces: [Bounds, low: number, high: number, color: string, topColor?: string, detail?: FixtureFace | FixtureProfile][]) {
+    const parts = pieces.map(([[left, front, right, back], low, high, color, topColor, detail]): SolidPart => ({
+      bounds: [x + left, y + front, x + right, y + back], low, high, color, topColor,
+      profile: typeof detail === 'object' ? undefined : detail ?? 'beveled',
+      fixture: typeof detail === 'object' ? detail : undefined,
+    }));
+    const bounds: Bounds = [
+      Math.min(...parts.map((part) => part.bounds[0])),
+      Math.min(...parts.map((part) => part.bounds[1])),
+      Math.max(...parts.map((part) => part.bounds[2])),
+      Math.max(...parts.map((part) => part.bounds[3])),
+    ];
+    return { id, tile: 'decor', bounds, parts };
+  }
+
+  const secondDeckFurnishings: (ShipModel & { footprint: [number, number, number]; color: string })[] = [
+    ...[4, 5.45, 6.85].map((x, index) => ({ id: `hydroponics-tube-${index}`, mesh: 'Bedroom tube planter',
+      x, y: secondDeckStart + 1.48, footprint: [0.28, 0.28, 1.08] as [number, number, number], color: '#3e8666' })),
+    { id: 'science-sample-cabinet', mesh: 'Medbay supply cabinet', x: 14.07, y: secondDeckStart + 1.44,
+      footprint: [0.85, 0.44, 1.07], color: '#426e73' },
+    { id: 'science-instruments', mesh: 'Medbay rolling cart', x: 10.56, y: secondDeckStart + 3.52,
+      footprint: [0.55, 0.46, 0.7], color: '#537783', flipped: true },
+    { id: 'observatory-chair', mesh: 'Command chair', x: 19.5, y: secondDeckStart + 2.39,
+      footprint: [0.46, 0.48, 0.62], color: '#64374d' },
+    ...[[10.58, 5.47], [10.58, 7.52], [14.41, 6.09]].map(([x, row], index) => ({ id: `cargo-crate-${index}`,
+      mesh: 'Engineering service crate', x, y: secondDeckStart + row, flipped: row > 7,
+      footprint: [0.75, 0.55, 0.4] as [number, number, number], color: '#596467' })),
+    { id: 'cargo-loading-station', mesh: 'Zero gravity cargo dock', x: 14.38, y: secondDeckStart + 7.67,
+      footprint: [0.86, 0.47, 0.9], color: '#5b477a', flipped: true },
+    { id: 'crew-sofa-west', mesh: 'Lounge sofa', x: 10.6, y: secondDeckStart + 10.5, rotation: -Math.PI / 2,
+      footprint: [0.63, 1.75, 0.59], color: '#7f4860' },
+    { id: 'crew-sofa-east', mesh: 'Lounge sofa', x: 14.42, y: secondDeckStart + 10.5, rotation: Math.PI / 2,
+      footprint: [0.63, 1.75, 0.59], color: '#7f4860' },
+    { id: 'crew-table', mesh: 'Lounge coffee table', x: 11.57, y: secondDeckStart + 10.5,
+      footprint: [0.83, 0.83, 0.52], color: '#435e69' },
+  ];
+
+  const roomProps = [
+    roomProp('bridge-console', 10.65, 1.12, [
+      [[0, 0, 3.7, 0.43], 0, 0.5, '#273c55', '#597c92'],
+      [[0.25, 0.04, 1.48, 0.25], 0.5, 0.74, '#294c65', '#74bbc8'],
+      [[2.16, 0.04, 3.43, 0.25], 0.5, 0.74, '#294c65', '#74bbc8'],
+      [[0.30, 0.25, 1.44, 0.28], 0.53, 0.73, '#1d9caa', '#497888', { panel: 0, side: 'south' }],
+      [[2.20, 0.25, 3.40, 0.28], 0.53, 0.73, '#1d9caa', '#497888', { panel: 0, side: 'south' }],
+      [[1.66, 0.18, 2.02, 0.34], 0.5, 0.53, '#65cfc5'],
+    ]),
+    roomProp('bridge-command-chair', 12.27, 1.68, [
+      [[0, 0.04, 0.46, 0.48], 0, 0.1, '#263b49', '#586f7d', 'octagon'],
+      [[0.11, 0.15, 0.35, 0.38], 0.1, 0.26, '#253444', undefined, 'round'],
+      [[0.03, 0.02, 0.43, 0.45], 0.26, 0.34, '#50253a', '#97556a'],
+      [[0.035, 0.34, 0.425, 0.48], 0.34, 0.48, '#54273c', '#ae6476', 'octagon'],
+      [[0.058, 0.35, 0.402, 0.47], 0.48, 0.56, '#5f2d42', '#ae6476', 'octagon'],
+      [[0.09, 0.36, 0.37, 0.46], 0.56, 0.59, '#6e364b', '#b3687b', 'octagon'],
+      [[0, 0.1, 0.08, 0.39], 0.34, 0.43, '#465766'],
+      [[0.38, 0.1, 0.46, 0.39], 0.34, 0.43, '#465766'],
+    ]),
+    roomProp('bedroom-locker', 8.06, 1.08, [
+      [[0, 0, 0.42, 0.39], 0, 0.95, '#304052', '#59717c'],
+      [[0.29, 0.39, 0.34, 0.42], 0.43, 0.57, '#dfcb9e'],
+    ]),
+    roomProp('bedroom-lamp', 8.05, 2.67, [
+      [[0, 0, 0.54, 0.35], 0, 0.43, '#354454', '#78858b'],
+      [[0.16, 0.08, 0.39, 0.27], 0.43, 0.48, '#635349'],
+      [[0.12, 0.05, 0.43, 0.30], 0.48, 0.62, '#e7bf7c', '#ffe4a7', 'hexagon'],
+      [[0.17, 0.09, 0.38, 0.26], 0.62, 0.67, '#ffdea0', '#ffeebd', 'hexagon'],
+    ]),
+    ...[4.32, 7.38].map((x, index) => roomProp('lounge-bookcase-' + index, x, 8.66, [
+      [[0, 0.03, 0.53, 0.32], 0, 0.91, '#354e5d', '#5d7b82'],
+      [[0.025, 0, 0.50, 0.04], 0.09, 0.88, '#374d55', '#5d7b82', { panel: 1, side: 'north' }],
+      [[0.15, 0.10, 0.40, 0.29], 0.91, 1.01, '#7d685d', '#a89178'],
+      [[0.13, 0.05, 0.40, 0.26], 1.01, 1.08, '#486e39', '#7b9c4e'],
+      [[0.16, 0.01, 0.22, 0.13], 0.78, 1.04, '#577e3f'],
+      [[0.30, 0.01, 0.36, 0.12], 0.86, 1.04, '#7b9449'],
+    ])),
+    { ...roomProp('5:7', 5.05, 7.10, [
+      [[0.13, 0.14, 0.77, 0.67], 0, 0.055, '#273a45', '#526e77', 'octagon'],
+      [[0.16, 0.17, 0.74, 0.64], 0.055, 0.073, '#73e6d8', undefined, 'octagon'],
+      [[0.20, 0.21, 0.70, 0.60], 0.073, 0.21, '#334e58', '#4d6870', 'octagon'],
+      [[0.03, 0.05, 0.87, 0.76], 0.21, 0.27, '#435e69', '#718e96', 'octagon'],
+      [[0.09, 0.09, 0.27, 0.27], 0.27, 0.34, '#565d61', '#a5a29a', 'hexagon'],
+      [[0.12, 0.12, 0.24, 0.24], 0.34, 0.46, '#486b38'],
+      [[0.03, 0.14, 0.15, 0.23], 0.38, 0.43, '#708d43', undefined, 'leaf'],
+      [[0.21, 0.15, 0.31, 0.23], 0.41, 0.47, '#7a974b', undefined, 'leaf'],
+      [[0.16, 0.14, 0.22, 0.21], 0.45, 0.52, '#94ac57', undefined, 'leaf'],
+    ]), tile: 'T' },
+    roomProp('kitchen-sink', 17.35, 5.12, [
+      [[0, 0, 1.38, 0.46], 0, 0.49, '#2d7169', '#708f94'],
+      [[0.14, 0.1, 1.24, 0.37], 0.49, 0.51, '#304451', '#496272'],
+      [[0, 0.02, 1.38, 0.1], 0.49, 0.55, '#98b0b6'],
+      [[0, 0.37, 1.38, 0.46], 0.49, 0.55, '#98b0b6'],
+      [[0.64, 0.055, 0.72, 0.13], 0.55, 0.73, '#b7d0d5'],
+      [[0.64, 0.13, 0.72, 0.23], 0.69, 0.73, '#b7d0d5'],
+      [[0.14, 0.46, 0.62, 0.50], 0.33, 0.37, '#808e91'],
+      [[0.16, 0.50, 0.58, 0.53], 0.18, 0.36, '#cbb096'],
+      [[0.16, 0.53, 0.58, 0.54], 0.20, 0.23, '#7a4d51'],
+    ]),
+    roomProp('kitchen-wall-shelves', 19.86, 5.02, [
+      [[0, 0, 1.63, 0.29], 0.73, 0.78, '#425c69', '#7b898a'],
+      [[0.12, 0.04, 0.37, 0.17], 0.78, 1.06, '#a87849', '#c89f65'],
+      [[0.41, 0.06, 0.60, 0.19], 0.78, 0.97, '#99693c', '#bf8c54'],
+      [[0.93, 0.08, 1.05, 0.23], 0.78, 0.98, '#9d9d81', '#d6c59b', 'round'],
+      [[1.11, 0.08, 1.23, 0.23], 0.78, 0.94, '#a9a484', '#d6c59b', 'round'],
+      [[1.30, 0.08, 1.43, 0.23], 0.78, 0.97, '#929c92', '#c4c5ab', 'round'],
+    ]),
+    roomProp('kitchen-extractor-hood', 22.08, 8.14, [
+      [[0.58, 0.20, 0.90, 0.64], 0.98, 1.14, '#4f6974', '#7b9096'],
+      [[0.27, 0.05, 0.96, 0.82], 0.86, 0.99, '#617884', '#8b9ca0'],
+      [[0.28, 0.16, 0.30, 0.70], 0.87, 0.91, '#8ff9e9'],
+    ]),
+    roomProp('engine-core', 2.19, 11.25, [
+      [[0, 0, 1.23, 1.25], 0, 0.15, '#273d49', '#69848a', 'octagon'],
+      [[0.10, 0.10, 1.13, 1.15], 0.15, 0.25, '#365561', '#72949a', 'octagon'],
+      [[0.21, 0.20, 1.02, 1.05], 0.25, 0.31, '#497678', '#6acfc4', 'octagon'],
+      [[0.31, 0.31, 0.92, 0.94], 0.31, 0.93, '#64e0cf', '#b3fff1', 'round'],
+      [[0.24, 0.24, 0.37, 1.01], 0.27, 0.95, '#4e8588', undefined, 'round'],
+      [[0.86, 0.24, 0.99, 1.01], 0.27, 0.95, '#4e8588', undefined, 'round'],
+      [[0.19, 0.18, 1.04, 1.07], 0.90, 0.98, '#365561', '#83cfc4', 'octagon'],
+      [[0.07, 0.06, 1.16, 1.19], 0.98, 1.08, '#354f60', '#639e9d', 'octagon'],
+      [[0.15, 0.14, 1.08, 1.11], 1.08, 1.15, '#385762', undefined, 'round'],
+    ]),
+    roomProp('engineering-workbench', 5.55, 15.22, [
+      [[0.12, 0.05, 1.97, 0.62], 0, 0.57, '#594d4a', '#a3836b'],
+      [[0.25, 0.14, 0.69, 0.45], 0.57, 0.76, '#a75c4d'],
+      [[1.26, 0.26, 1.78, 0.46], 0.57, 0.61, '#bdbabc'],
+      [[0.94, 0.13, 1.15, 0.42], 0.57, 0.62, '#d0a66b'],
+      [[0.40, 0.67, 1.92, 0.73], 0.66, 1.13, '#604f43', '#776b5a', { panel: 2, side: 'north' }],
+    ]),
+    roomProp('engineering-tool-chest', 2.13, 15.16, [
+      [[0, 0.06, 0.76, 0.66], 0.08, 0.57, '#6d3841', '#a16566'],
+      [[0.07, 0, 0.69, 0.08], 0.17, 0.21, '#9cabb1'],
+      [[0.07, 0, 0.69, 0.08], 0.31, 0.35, '#9cabb1'],
+      [[0.07, 0, 0.69, 0.08], 0.45, 0.49, '#9cabb1'],
+      [[0.08, 0.1, 0.21, 0.6], 0, 0.08, '#252d39'],
+      [[0.56, 0.1, 0.69, 0.6], 0, 0.08, '#252d39'],
+    ]),
+    roomProp('engineering-coolant', 5.75, 11.41, [
+      [[-0.41, -0.30, 0.41, 0.30], 0, 0.15, '#344c58'],
+      [[-0.39, -0.18, -0.03, 0.18], 0.15, 1.02, '#4c7881', '#7da6a5', 'round'],
+      [[0.03, -0.18, 0.39, 0.18], 0.15, 1.02, '#4c7881', '#7da6a5', 'round'],
+    ]),
+    roomProp('engineering-breakers', 7.84, 12.29, [
+      [[-0.16, -0.29, 0.10, 0.29], 0.27, 1.09, '#415e6f'],
+    ]),
+    roomProp('engineering-spares', 3.47, 15.53, [
+      [[-0.37, -0.27, 0.37, 0.29], 0, 0.39, '#4b6169', '#71898d'],
+    ]),
+    roomProp('medbay-bed', 21.08, 13.75, [
+      [[0.12, 0.09, 0.79, 1.75], 0, 0.29, '#567573', '#738e90'],
+      [[0, 0, 0.94, 1.83], 0.29, 0.43, '#b7d7cf', '#e3f3ea'],
+      [[0.06, 0.3, 0.88, 1.44], 0.43, 0.49, '#663049', '#a4566d'],
+      [[0.15, 1.48, 0.79, 1.76], 0.43, 0.52, '#d1e9df'],
+      [[0, 1.8, 0.94, 1.89], 0.29, 0.69, '#739598'],
+    ]),
+    roomProp('medbay-monitor', 22.12, 14.1, [
+      [[0.08, 0.05, 0.65, 0.58], 0, 0.55, '#688080'],
+      [[0.03, 0.06, 0.59, 0.55], 0.55, 0.96, '#25454d'],
+      [[0, 0.10, 0.04, 0.51], 0.59, 0.93, '#81d9ac', '#527782', { panel: 3, side: 'west' }],
+    ]),
+    roomProp('medbay-iv-stand', 20.63, 15.15, [
+      [[0, 0, 0.30, 0.27], 0, 0.055, '#556971', '#8b9ea0'],
+      [[0.12, 0.10, 0.17, 0.15], 0.05, 1.08, '#91a9ad'],
+      [[0.12, 0.10, 0.34, 0.15], 1.04, 1.08, '#91a9ad'],
+      [[0.24, 0.07, 0.37, 0.19], 0.77, 0.98, '#4bb5ac', '#a3e6d9', 'round'],
+      [[0.27, 0.09, 0.31, 0.13], 0.57, 0.78, '#7cbbb6'],
+    ]),
+    roomProp('medbay-exam-light', 21.16, 14.28, [
+      [[0.32, 0.28, 0.47, 0.44], 1.05, 1.16, '#637d86'],
+      [[0.08, 0.10, 0.69, 0.64], 0.96, 1.06, '#536d78', '#8da2a9', 'hexagon'],
+      [[0.18, 0.19, 0.61, 0.55], 0.935, 0.96, '#a5ffec', undefined, 'hexagon'],
+    ]),
+    roomProp('medbay-supplies', 21.75, 11.37, [
+      [[-0.43, -0.17, 0.43, 0.24], 0, 1.07, '#426e73', '#92b3ac'],
+    ]),
+    roomProp('medbay-cart', 18.24, 14.97, [
+      [[-0.28, -0.23, 0.28, 0.24], 0, 0.58, '#537783', '#a6bcb5'],
+    ]),
+    ...[[10.89, 19.72], [14.20, 16.28]].map(([x, y], index) => roomProp(`gravity-dock-${index}`, x, y, [
+      [[-0.43, -0.25, 0.43, 0.25], 0, 0.9, '#5b477a', '#7f659b'],
+    ])),
+    roomProp('gravity-secured-cargo', 13.98, 19.58, [
+      [[-0.37, -0.27, 0.37, 0.29], 0, 0.39, '#4b6169', '#71898d'],
+    ]),
+    ...[9.23, 14.75].map((x, index) => roomProp('zero-g-rail-' + index, x, 18.1, [
+      [[0.1, 0, 0.22, 0.13], 0, 0.83, '#576389'],
+      [[0.1, 1.36, 0.22, 1.49], 0, 0.83, '#576389'],
+      [[0.04, 0, 0.27, 1.49], 0.73, 0.84, '#a0b3df', '#cedcff'],
+    ])),
+    ...secondDeckFurnishings.map(({ id, x, y, footprint: [width, depth, height], color }) => roomProp(id, x, y, [
+      [[-width / 2, -depth / 2, width / 2, depth / 2], 0, height, color],
+    ])),
+  ];
+  const obstacleParts = [...seating, ...roomProps].flatMap(({ parts }) => parts.filter(({ low }) => low < 0.5));
+  const coffeeTableDisplay = { ...roomProp('5:7', 5.05, 7.10, [
+    [[0.34, 0.20, 0.63, 0.57], 0.28, 0.35, '#67f9ec70', '#83ffef', 'hexagon'],
+  ]), tile: 'T' };
+  const kitchenTiles = new Set(['C', 'F', 'I', 'O']);
+  const kitchenFixtures = deck.flatMap((tiles, row) => [...tiles].flatMap((tile, column) =>
+    kitchenTiles.has(tile) ? [{ tile, column, row, id: column + ':' + row }] : []));
+  const prepBoardId = kitchenFixtures.find(({ tile, row }) => tile === 'C' && row === 7)?.id;
+
+  function kitchenParts(tile: string, x: number, y: number, open: boolean) {
+    const parts: SolidPart[] = [];
+    function box(left: number, front: number, right: number, back: number,
+      low: number, high: number, color: string, topColor = color, pick?: SolidPart['pick'], profile?: FixtureProfile) {
+      parts.push({ bounds: [x + left, y + front, x + right, y + back], low, high, color, topColor, pick, profile });
+    }
+    if (tile === 'F') {
+      box(0.23, 0.12, 0.93, 0.88, 0, 0.1, '#849da7', undefined, undefined, 'beveled');
+      box(0.23, 0.12, 0.93, 0.88, 0.98, 1.06, '#a2b9c4', '#d6e5e9', undefined, 'beveled');
+      box(0.86, 0.12, 0.93, 0.88, 0.1, 0.98, '#6a8795');
+      box(0.23, 0.12, 0.93, 0.19, 0.1, 0.98, '#8daab6');
+      box(0.23, 0.81, 0.93, 0.88, 0.1, 0.98, '#8daab6');
+      for (const height of [0.31, 0.54, 0.77]) box(0.28, 0.19, 0.86, 0.81, height, height + 0.025, '#bfdfe1', '#e6f9f6');
+      if (open) {
+        box(-0.42, 0.12, 0.25, 0.19, 0.1, 0.98, '#99b2c0', '#c7dbe1');
+        if (meal === 'empty') {
+          for (const [index, [side, top]] of recipe.colors.entries()) {
+            if (carriedIngredients.includes(index) || boardIngredients.includes(index)) continue;
+            const front = 0.24 + index * 0.18;
+            box(0.35, front, 0.52, front + 0.13, 0.335, 0.425, side, top, index);
+          }
+        }
+      } else {
+        box(0.17, 0.12, 0.25, 0.88, 0.1, 0.98, '#a2b9c4', '#d5e7eb');
+        box(0.12, 0.7, 0.17, 0.76, 0.40, 0.72, '#40586a');
+      }
+    } else if (tile === 'O') {
+      box(0.19, 0.12, 0.94, 0.88, 0.04, 0.12, '#344250');
+      box(0.19, 0.12, 0.94, 0.88, 0.55, 0.61, '#67798b', '#8a9aa6');
+      box(0.85, 0.12, 0.94, 0.88, 0.12, 0.55, '#28323b');
+      box(0.19, 0.12, 0.94, 0.19, 0.12, 0.55, '#435465');
+      box(0.19, 0.81, 0.94, 0.88, 0.12, 0.55, '#435465');
+      box(0.17, 0.12, 0.23, 0.88, 0.46, 0.55, '#637486');
+      for (const front of [0.28, 0.49, 0.7]) box(0.13, front, 0.17, front + 0.04, 0.485, 0.525, '#dfad74');
+      for (const left of [0.33, 0.63]) {
+        for (const front of [0.26, 0.58]) {
+          box(left, front, left + 0.16, front + 0.16, 0.61, 0.635, '#202c37', '#344b52', undefined, 'round');
+        }
+      }
+      box(0.57, 0.53, 0.83, 0.79, 0.635, 0.65, '#26333e');
+      box(0.59, 0.53, 0.81, 0.55, 0.65, 0.69, '#495765');
+      box(0.59, 0.77, 0.81, 0.79, 0.65, 0.69, '#495765');
+      box(0.57, 0.55, 0.59, 0.77, 0.65, 0.69, '#495765');
+      box(0.81, 0.55, 0.83, 0.77, 0.65, 0.69, '#495765');
+      box(0.36, 0.64, 0.57, 0.68, 0.65, 0.68, '#1b2631');
+      if (meal === 'cooking' || meal === 'onHeat' || meal === 'ready' || meal === 'burned') {
+        for (const [index, [side, top]] of recipe.colors.entries()) {
+          const left = index % 2 === 0 ? 0.61 : 0.71;
+          const front = index === 2 ? 0.68 : 0.58;
+          box(left, front, left + 0.07, front + 0.07, 0.65, 0.72,
+            meal === 'burned' ? '#211717' : side, meal === 'burned' ? '#402d27' : top);
+        }
+      }
+      if (open) {
+        box(-0.19, 0.16, 0.23, 0.84, 0.12, 0.17, '#374656', '#596e7c');
+        box(0.24, 0.20, 0.85, 0.80, 0.26, 0.28, '#a1a8a7');
+      } else {
+        box(0.15, 0.16, 0.22, 0.84, 0.12, 0.46, '#344250');
+        box(0.14, 0.24, 0.15, 0.76, 0.19, 0.36, '#172632');
+        box(0.09, 0.22, 0.15, 0.78, 0.39, 0.43, '#a1b0bb');
+      }
+    } else if (tile === 'C') {
+      box(0.25, 0.03, 0.94, 0.97, 0, 0.37, '#2d7169');
+      box(0.19, 0.01, 0.96, 0.99, 0.50, 0.56, '#729589', '#bcd7ce');
+      box(0.8, 0.03, 0.94, 0.97, 0.37, 0.50, '#2d7169');
+      const front = open ? -0.18 : 0.22;
+      box(front, 0.09, front + 0.46, 0.91, 0.37, 0.40, '#274f4c');
+      box(front, 0.09, front + 0.07, 0.91, 0.37, 0.49, '#509285');
+      box(front - 0.04, 0.30, front, 0.70, 0.43, 0.46, '#c5dad5');
+      const board = y === 6 ? '#d8a16b' : '#b87b53';
+      box(0.37, 0.20, 0.78, 0.80, 0.56, 0.59, '#865739', board, y === 7 ? 'prep-board' : undefined);
+      if (y === 7 && (meal === 'empty' || meal === 'ingredients' || meal === 'chopped')) {
+        for (const [slot, ingredient] of boardIngredients.entries()) {
+          const [side, top] = recipe.colors[ingredient];
+          const front = 0.28 + slot * 0.15;
+          const pieces = cuts + 1;
+          for (let piece = 0; piece < pieces; piece++) {
+            const left = 0.43 + 0.29 * piece / pieces;
+            const right = 0.43 + 0.29 * (piece + 1) / pieces - 0.012;
+            box(left, front, right, front + 0.09, 0.59, 0.66, side, top, ingredient);
+          }
+        }
+      }
+      if (y === 6) {
+        if (!knifeEquipped) {
+          box(0.45, 0.31, 0.51, 0.45, 0.59, 0.625, '#35404a', '#526372', 'knife');
+          box(0.44, 0.45, 0.53, 0.69, 0.59, 0.605, '#b7c6cb', '#eaf4f6', 'knife');
+        }
+      } else {
+        box(0.58, 0.31, 0.62, 0.60, 0.59, 0.615, '#e7c393');
+        box(0.55, 0.60, 0.65, 0.72, 0.59, 0.625, '#b58462', '#dfb485');
+      }
+    } else {
+      box(0.15, 0.15, 0.85, 0.85, 0, 0.43, '#526979');
+      box(0.04, 0.04, 0.96, 0.96, 0.43, 0.52, '#839ca7', '#c3dbe0');
+      box(0.12, 0.13, 0.16, 0.87, 0.34, 0.39, open ? '#83ffef' : '#233442');
+      box(0.84, 0.13, 0.88, 0.87, 0.34, 0.39, open ? '#83ffef' : '#233442');
+      box(0.60, 0.16, 0.81, 0.35, 0.52, 0.66, '#6c767e', '#a5b4bc');
+      box(0.64, 0.20, 0.67, 0.23, 0.66, 0.84, '#d2ab81');
+      box(0.61, 0.18, 0.70, 0.25, 0.84, 0.91, '#c9a17f');
+      box(0.74, 0.27, 0.77, 0.30, 0.66, 0.80, '#b7cad1');
+      box(0.72, 0.25, 0.79, 0.32, 0.80, 0.88, '#708894', '#c3d7de');
+    }
+    return parts;
+  }
+
+  function rayBounds([left, top, right, bottom]: Bounds, dx: number, dy: number) {
+    if ((Math.abs(dx) < 1e-8 && (x < left || x > right)) ||
+        (Math.abs(dy) < 1e-8 && (y < top || y > bottom))) return;
+    const horizontal = Math.abs(dx) < 1e-8 ? [-Infinity, Infinity] : [(left - x) / dx, (right - x) / dx];
+    const vertical = Math.abs(dy) < 1e-8 ? [-Infinity, Infinity] : [(top - y) / dy, (bottom - y) / dy];
+    const near = Math.max(0.025, Math.min(...horizontal), Math.min(...vertical));
+    const far = Math.min(Math.max(...horizontal), Math.max(...vertical));
+    if (far > near) return { near, far };
+  }
+
+  function rayFixture(bounds: Bounds, profile: FixtureProfile | undefined, dx: number, dy: number) {
+    const span = rayBounds(bounds, dx, dy);
+    if (!span) return;
+    if (!profile) return { ...span, facetShade: 0 };
+
+    const [left, top, right, bottom] = bounds;
+    const width = right - left;
+    const length = bottom - top;
+    const u = (x - left) / width;
+    const v = (y - top) / length;
+    let { near, far } = span;
+    let facetShade = 0;
+    // Each plane bounds one side of the convex footprint exported from Blender.
+    for (const [nx, ny, limit] of fixtureProfiles[profile]) {
+      const normalX = nx / width;
+      const normalY = ny / length;
+      const rate = normalX * dx + normalY * dy;
+      const remaining = limit - nx * u - ny * v;
+      if (Math.abs(rate) < 1e-8) {
+        if (remaining < 0) return;
+        continue;
+      }
+      const crossing = remaining / rate;
+      if (rate > 0) far = Math.min(far, crossing);
+      else if (crossing >= near - 1e-6) {
+        near = Math.max(near, crossing);
+        const facingLight = (-0.64 * normalX + 0.77 * normalY) / Math.hypot(normalX, normalY);
+        facetShade = 0.08 - facingLight * 0.19;
+      }
+      if (far <= near) return;
+    }
+    return { near, far, facetShade };
+  }
+
+  function solidRayDepth(near: number, far: number, low: number, high: number, eye: number, slope: number) {
+    if (Math.abs(slope) < 1e-8) return eye >= low && eye <= high ? near : Infinity;
+    const lowDepth = (low - eye) / slope;
+    const highDepth = (high - eye) / slope;
+    const entry = Math.max(near, Math.min(lowDepth, highDepth));
+    return entry <= Math.min(far, Math.max(lowDepth, highDepth)) ? entry : Infinity;
+  }
+
+  function isWall(px: number, py: number, includeProps = true) {
+    const tile = tileAt(px, py);
+    if (includeProps && obstacleParts.some(({ bounds: [left, top, right, bottom], profile }) => {
+      if (px < left || px > right || py < top || py > bottom) return false;
+      if (!profile) return true;
+      const u = (px - left) / (right - left);
+      const v = (py - top) / (bottom - top);
+      return fixtureProfiles[profile].every(([nx, ny, limit]) => nx * u + ny * v <= limit);
+    })) return true;
+    if (tile === 'P') {
+      const [cx, cy] = tubeCenter(Math.floor(px), Math.floor(py));
+      return Math.hypot(px - cx, py - cy) <= tubeRadius;
+    }
+    return tile !== '.' && tile !== 'U' && tile !== 'S' && !rooms[tile] && !(tile === 'D' && doorOpen);
+  }
+
+  type Position = { x: number; y: number; seated?: boolean };
+  const maxPlayers = 10;
   let remotePlayers: Position[] = [];
   const multiplayer = document.querySelector<HTMLFormElement>('#multiplayer-form')!;
   const peerCode = document.querySelector<HTMLInputElement>('#peer-code')!;
@@ -144,6 +968,10 @@
   const hostButton = multiplayer.querySelector<HTMLButtonElement>('[data-peer="host"]')!;
   const joinButton = multiplayer.querySelector<HTMLButtonElement>('[data-peer="join"]')!;
   const resetButton = multiplayer.querySelector<HTMLButtonElement>('[data-peer="reset"]')!;
+  const chat = document.querySelector<HTMLFormElement>('.ship-chat')!;
+  const chatLog = chat.querySelector<HTMLElement>('.chat-log')!;
+  const chatMessage = chat.querySelector<HTMLInputElement>('#chat-message')!;
+  let nextGuestNumber = 2;
   const idleMessage = 'Host a game or enter a room code from your friend.';
   let peer: Peer | undefined;
   const connections = new Map<string, DataConnection>();
@@ -161,6 +989,9 @@
     window.clearTimeout(timer);
     window.clearInterval(positionTimer);
     remotePlayers = [];
+    chat.hidden = true;
+    chatLog.replaceChildren();
+    chatMessage.value = '';
     localCode.value = '';
     localCode.hidden = true;
     hostButton.disabled = joinButton.disabled = false;
@@ -172,24 +1003,83 @@
   function validPosition(value: unknown): value is Position {
     if (!value || typeof value !== 'object') return false;
     const position = value as Position;
-    return Number.isFinite(position.x) && Number.isFinite(position.y) &&
-      '.lkzD'.includes(tileAt(position.x, position.y));
+    if (!Number.isFinite(position.x) || !Number.isFinite(position.y)) return false;
+    const tile = tileAt(position.x, position.y);
+    return tile === 'D' || !isWall(position.x, position.y, position.seated !== true);
+  }
+
+  function furnitureLocation(id: unknown) {
+    if (typeof id !== 'string' || !/^\d{1,2}:\d{1,2}$/.test(id)) return;
+    const [column, row] = id.split(':').map(Number);
+    if (!'TCIFO'.includes(tileAt(column, row))) return;
+    return { x: column + 0.5, y: row + 0.5 };
+  }
+
+  function setFurniture(id: string, active: boolean) {
+    if (active) activeFurniture.add(id);
+    else activeFurniture.delete(id);
+  }
+
+  function showChat(sender: string, message: string) {
+    const entry = document.createElement('p');
+    const author = document.createElement('strong');
+    author.textContent = sender + ': ';
+    entry.append(author, message);
+    chatLog.append(entry);
+    if (chatLog.childElementCount > 50) chatLog.firstElementChild?.remove();
+    chatLog.scrollTop = chatLog.scrollHeight;
+  }
+
+  function relayChat(sender: string, message: string) {
+    showChat(sender, message);
+    for (const link of connections.values()) {
+      if (link.open) link.send({ kind: 'chat', sender, message });
+    }
+  }
+
+  chat.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const message = chatMessage.value.trim();
+    if (!message || !peer || chat.hidden) return;
+    if (hosting) relayChat('Host', message);
+    else {
+      const host = connections.values().next().value;
+      if (!host?.open) return;
+      host.send({ kind: 'chat', message });
+    }
+    chatMessage.value = '';
+    chatMessage.focus();
+  });
+  for (const button of chat.querySelectorAll<HTMLButtonElement>('.chat-emojis button')) {
+    button.addEventListener('click', () => {
+      const start = chatMessage.selectionStart ?? chatMessage.value.length;
+      const end = chatMessage.selectionEnd ?? start;
+      const emoji = button.textContent ?? '';
+      if (chatMessage.value.length - (end - start) + emoji.length <= chatMessage.maxLength) {
+        chatMessage.setRangeText(emoji, start, end, 'end');
+      }
+      chatMessage.focus();
+    });
   }
 
   function sendPositions() {
+    const position = { x, y, seated: Boolean(seatedAt) };
     for (const data of connections.values()) {
       if (!data.open || data.bufferSize >= 4) continue;
       const others = [...guestPositions].filter(([id]) => id !== data.peer).map(([, position]) => position);
-      data.send(hosting ? [{ x, y }, ...others] : { x, y });
+      data.send(hosting
+        ? { players: [position, ...others], furniture: [...activeFurniture] }
+        : position);
     }
   }
 
   function attach(owner: Peer, data: DataConnection) {
-    if (peer !== owner || connections.has(data.peer) || connections.size >= (hosting ? 3 : 1)) {
+    if (peer !== owner || connections.has(data.peer) || connections.size >= (hosting ? maxPlayers - 1 : 1)) {
       data.close();
       return;
     }
     connections.set(data.peer, data);
+    const guestName = hosting ? 'Player ' + nextGuestNumber++ : '';
     window.clearTimeout(timer);
 
     function removeGuest() {
@@ -203,7 +1093,7 @@
       guestPositions.delete(data.peer);
       data.close();
       remotePlayers = [...guestPositions.values()];
-      peerStatus.textContent = (remotePlayers.length + 1) + '/4 players. Share your room code to invite friends.';
+      peerStatus.textContent = (1 + [...connections.values()].filter((link) => link.open).length) + '/' + maxPlayers + ' players.';
       drawView();
     }
 
@@ -211,8 +1101,9 @@
     data.on('open', () => {
       if (peer !== owner) return;
       window.clearTimeout(deadline);
+      chat.hidden = false;
       if (hosting) {
-        peerStatus.textContent = (1 + [...connections.values()].filter((link) => link.open).length) + '/4 players connected.';
+        peerStatus.textContent = (1 + [...connections.values()].filter((link) => link.open).length) + '/' + maxPlayers + ' players connected.';
       } else {
         peerStatus.textContent = 'Connected. Walk around to find the other players.';
       }
@@ -220,13 +1111,36 @@
     });
     data.on('data', (value) => {
       if (peer !== owner) return;
+      if (value && typeof value === 'object' && 'kind' in value && value.kind === 'chat') {
+        if (!('message' in value) || typeof value.message !== 'string' || value.message.length > 240) return;
+        const message = value.message.trim();
+        if (!message) return;
+        if (hosting) relayChat(guestName, message);
+        else if ('sender' in value && typeof value.sender === 'string' && /^(Host|Player \d{1,6})$/.test(value.sender)) {
+          showChat(value.sender, message);
+        }
+        return;
+      }
       if (hosting) {
         if (!validPosition(value)) return;
         guestPositions.set(data.peer, value);
         remotePlayers = [...guestPositions.values()];
+        if ('action' in value && typeof value.action === 'string' &&
+            'active' in value && typeof value.active === 'boolean') {
+          const item = furnitureLocation(value.action);
+          if (item && Math.hypot(item.x - value.x, item.y - value.y) <= 2.4) {
+            setFurniture(value.action, value.active);
+          }
+        }
       } else {
-        if (!Array.isArray(value) || value.length > 3 || !value.every(validPosition)) return;
-        remotePlayers = value;
+        if (!value || typeof value !== 'object') return;
+        const { players, furniture } = value as { players?: unknown; furniture?: unknown };
+        if (!Array.isArray(players) || players.length > maxPlayers - 1 || !players.every(validPosition) ||
+            !Array.isArray(furniture) || furniture.length > 15 ||
+            !furniture.every((id) => furnitureLocation(id))) return;
+        remotePlayers = players;
+        activeFurniture.clear();
+        for (const id of furniture) activeFurniture.add(id);
       }
       drawView();
     });
@@ -240,6 +1154,7 @@
     const owner = code ? new Peer() : new Peer(roomId);
     peer = owner;
     hosting = !code;
+    nextGuestNumber = 2;
     positionTimer = window.setInterval(sendPositions, 50);
     hostButton.disabled = joinButton.disabled = true;
     resetButton.disabled = false;
@@ -250,11 +1165,12 @@
       if (peer !== owner) return;
       window.clearTimeout(timer);
       if (code) {
-        attach(owner, owner.connect(roomId, { reliable: false }));
+        attach(owner, owner.connect(roomId, { reliable: true }));
       } else {
+        chat.hidden = false;
         localCode.value = roomCode;
         localCode.hidden = false;
-        peerStatus.textContent = '1/4 players. Share your room code and keep this tab open.';
+        peerStatus.textContent = '1/' + maxPlayers + ' players. Share your room code and keep this tab open.';
       }
     });
     owner.on('error', (error) => {
@@ -275,30 +1191,285 @@
   resetButton.addEventListener('click', () => disconnect(idleMessage));
   localCode.addEventListener('focus', () => localCode.select());
 
+  function drawWristMap() {
+    if (!wristMap || !mapContext || hologram?.hidden) return;
+    const upstairs = y >= secondDeckStart;
+    const floor = upstairs ? secondDeck : firstDeck;
+    const floorOffset = upstairs ? secondDeckStart : 0;
+    const title = upstairs ? 'Ship map · Deck 2' : 'Ship map · Deck 1';
+    if (mapTitle && mapTitle.textContent !== title) mapTitle.textContent = title;
+    if (wristMap.height !== floor.length * mapScale) wristMap.height = floor.length * mapScale;
+    mapContext.clearRect(0, 0, wristMap.width, wristMap.height);
+    for (const [row, tiles] of floor.entries()) {
+      for (const [column, tile] of [...tiles].entries()) {
+        if (tile === '#') continue;
+        mapContext.fillStyle = tile === 'D' && !doorOpen ? '#ffd07d' : tile === 'B' ? '#a38365' : rooms[tile]?.floor ?? '#6694aa';
+        mapContext.fillRect(column * mapScale, row * mapScale, mapScale, mapScale);
+      }
+    }
+    mapContext.font = 'bold 7px system-ui';
+    mapContext.textAlign = 'center';
+    mapContext.textBaseline = 'middle';
+    mapContext.fillStyle = '#f4fbff';
+    mapContext.strokeStyle = '#16273a';
+    mapContext.lineWidth = 2;
+    for (const { name, x: column, y: row } of upstairs ? secondDeckLabels : firstDeckLabels) {
+      mapContext.strokeText(name, column * mapScale, row * mapScale);
+      mapContext.fillText(name, column * mapScale, row * mapScale);
+    }
+    mapContext.save();
+    const hatch = upstairs ? upperHatch : gravityHatch;
+    mapContext.fillStyle = '#ffd07d';
+    mapContext.fillRect(hatch.x * mapScale - 2, (hatch.y - floorOffset) * mapScale - 2, 4, 4);
+    mapContext.translate(x * mapScale, (y - floorOffset) * mapScale);
+    mapContext.rotate(heading);
+    mapContext.beginPath();
+    mapContext.moveTo(6, 0);
+    mapContext.lineTo(-4, -4);
+    mapContext.lineTo(-4, 4);
+    mapContext.closePath();
+    mapContext.fillStyle = '#d9ffff';
+    mapContext.strokeStyle = '#102438';
+    mapContext.lineWidth = 1.5;
+    mapContext.stroke();
+    mapContext.fill();
+    mapContext.restore();
+  }
+
+  const shipMaterials = new Image();
+  const shipFixtures = new Image();
+  const cockpitHeight = 360;
+  const shipModels: ShipModel[] = [
+    { id: 'bridge-command-chair', mesh: 'Command chair', x: 12.5, y: 1.93 },
+    { id: 'bridge-console', mesh: 'Bridge console', x: 12.5, y: 1.335 },
+    { id: 'engine-core', mesh: 'Engineering reactor', x: 2.805, y: 11.875 },
+    { id: 'medbay-bed', mesh: 'Medbay examination bed', x: 21.55, y: 14.665 },
+    { id: '5:7', mesh: 'Lounge coffee table', x: 5.5, y: 7.5 },
+    { id: 'bedroom-lamp', mesh: 'Bedroom cabinet and lamp', x: 8.32, y: 2.845 },
+    { id: 'chair-1', mesh: 'Bedroom armchair', x: 1.31, y: 2.065 },
+    { id: 'chair-2', mesh: 'Bedroom armchair', x: 1.31, y: 2.865 },
+    { id: '2:5', mesh: 'Lounge sofa', x: 3, y: 5.38 },
+    { id: '2:8', mesh: 'Lounge sofa', x: 2.5, y: 8.63, flipped: true, widthScale: 0.51 },
+    { id: '22:5', mesh: 'Refrigerator', x: 22.575, y: 5.5, state: 'closed' },
+    { id: '22:5', mesh: 'Open refrigerator', x: 22.575, y: 5.5, state: 'open' },
+    { id: 'zero-g-rail-0', mesh: 'Zero gravity rail', x: 9.415, y: 18.845 },
+    { id: 'zero-g-rail-1', mesh: 'Zero gravity rail', x: 14.935, y: 18.845, flipped: true },
+    { id: 'engineering-coolant', mesh: 'Engineering coolant reservoirs', x: 5.75, y: 11.41 },
+    { id: 'engineering-breakers', mesh: 'Engineering breaker panel', x: 7.84, y: 12.29, rotation: Math.PI / 2 },
+    { id: 'engineering-spares', mesh: 'Engineering service crate', x: 3.47, y: 15.53, flipped: true },
+    { id: 'medbay-supplies', mesh: 'Medbay supply cabinet', x: 21.75, y: 11.37 },
+    { id: 'medbay-cart', mesh: 'Medbay rolling cart', x: 18.24, y: 14.97, flipped: true },
+    { id: 'gravity-dock-0', mesh: 'Zero gravity cargo dock', x: 10.89, y: 19.72, flipped: true },
+    { id: 'gravity-dock-1', mesh: 'Zero gravity cargo dock', x: 14.20, y: 16.28 },
+    { id: 'gravity-secured-cargo', mesh: 'Engineering service crate', x: 13.98, y: 19.58, flipped: true },
+    { id: 'gravity-grips-0', mesh: 'Zero gravity grip rack', x: 9.06, y: 18.27, z: 0.35, rotation: -Math.PI / 2 },
+    { id: 'gravity-grips-1', mesh: 'Zero gravity grip rack', x: 15.94, y: 18.27, z: 0.35, rotation: Math.PI / 2 },
+    ...secondDeckFurnishings,
+    ...secondDeckFurnishings.filter(({ mesh }) => mesh === 'Bedroom tube planter').map(({ id, x, y }) => ({
+      id: `${id}-glass`, mesh: 'Bedroom planter glass', x, y, glass: true,
+    })),
+  ];
+  const bulkheadsByTile = new Map<string, ShipModel[]>();
+  const bedpodWalls = new Map<string, ShipModel>();
+  for (const [row, line] of deck.entries()) {
+    for (const [column, tile] of [...line].entries()) {
+      if (tile === 'B') {
+        const north = row === 0;
+        bedpodWalls.set(`${column}:${row}`, { id: `bedpod:${column}:${row}`, mesh: 'Bedroom bedpod wall',
+          x: column + 0.5, y: row + (north ? 1 : 0), rotation: north ? 0 : Math.PI });
+      } else if (tile === 'P') {
+        const [x, y] = tubeCenter(column, row);
+        shipModels.push(
+          { id: `planter:${column}:${row}`, mesh: 'Bedroom tube planter', x, y },
+          { id: `planter-glass:${column}:${row}`, mesh: 'Bedroom planter glass', x, y, glass: true },
+        );
+      }
+    }
+  }
+  const walkableTiles = '.brlkemzhsvgfUSTCFIOP';
+  const deckModels = deck.map((line, row) => [...line].map((tile, column): ShipModel | undefined => {
+    if (!walkableTiles.includes(tile)) return;
+    const mesh = tile === 'z' ? 'Gravity deck' :
+      ((tile === '.' || tile === 'e') && (row + column) % 5 === 0 ? 'Deck grate' : 'Deck plate');
+    return { id: `${column}:${row}:deck`, mesh, x: column + 0.5, y: row + 0.5 };
+  }));
+  const gravityRing: ShipModel = { id: 'gravity-floor-ring', mesh: 'Gravity floor ring', x: 12.5, y: 18.15 };
+  const ceilingModels = deckModels.map((line, row) => line.map((floor, column): ShipModel | undefined => {
+    if (!floor) return;
+    const gravity = floor.mesh === 'Gravity deck';
+    const mesh = gravity ? 'Gravity ceiling panel' : (row + column) % 2 === 0 ? 'Ceiling light panel' : 'Ceiling panel';
+    return { id: `${column}:${row}:ceiling`, mesh, x: floor.x, y: floor.y, z: gravity ? 1.85 : 1.15 };
+  }));
+  const bulkheadSides = [
+    { dx: 0, dy: -1, rotation: 0 },
+    { dx: 1, dy: 0, rotation: Math.PI / 2 },
+    { dx: 0, dy: 1, rotation: Math.PI },
+    { dx: -1, dy: 0, rotation: -Math.PI / 2 },
+  ];
+  for (const [row, line] of deck.entries()) {
+    for (const [column, tile] of [...line].entries()) {
+      if (!walkableTiles.includes(tile)) continue;
+      for (const { dx, dy, rotation } of bulkheadSides) {
+        const wallX = column + dx;
+        const wallY = row + dy;
+        const wall = deck[wallY]?.[wallX];
+        if (wall !== '#' && wall !== 'Z') continue;
+        const bridgeWindow = dy === -1 && wallY === 0 && wallX >= 10 && wallX < 15;
+        const loungeWindow = dy === 1 && wallY === 9 && wallX >= 5 && wallX < 8;
+        const observatoryWindow = dy === -1 && wallY === secondDeckStart && wallX >= 17 && wallX < 22;
+        const transferHatch = dy === 1 && isDeckHatchWall(wallX, wallY);
+        if (bridgeWindow || loungeWindow || observatoryWindow) continue;
+        const key = `${wallX}:${wallY}`;
+        const lit = (wallX + wallY) % 3 === 0;
+        const bedroom = 'rUP'.includes(tile);
+        const mesh = transferHatch ? 'Deck transfer hatch' : tile === 'z' || wall === 'Z' ? 'Gravity bulkhead' : bedroom
+          ? (lit ? 'Bedroom wall with light' : 'Bedroom wall') : (lit ? 'Ship bulkhead with light' : 'Ship bulkhead');
+        const side = { id: `${key}:${dx}:${dy}`, mesh, x: column + 0.5 + dx / 2, y: row + 0.5 + dy / 2, rotation,
+          heightScale: transferHatch && tile === 'z' ? 1.6 : undefined };
+        const bulkheads = bulkheadsByTile.get(key);
+        if (bulkheads) bulkheads.push(side);
+        else bulkheadsByTile.set(key, [side]);
+      }
+    }
+  }
+  let modelRenderer: Awaited<ReturnType<typeof loadShipModelRenderer>>;
+  let modelOcclusion = new Float32Array();
+
+  function drawSuitArm() {
+    if (!modelRenderer?.hasMesh('Suit forearm')) return;
+    const armCanvas = document.querySelector<HTMLCanvasElement>('.suit-model');
+    const armContext = armCanvas?.getContext('2d');
+    if (!armCanvas || !armContext) return;
+    const { width, height } = armCanvas;
+    const emptyShip = new Float32Array(Math.ceil(width / 2) * height).fill(45);
+    const arm = modelRenderer.draw(width, height, emptyShip, -0.35, 1.54, 0.45, -Math.PI / 2,
+      [{ id: 'player-forearm', mesh: 'Suit forearm', x: 0, y: 0 }]);
+    if (!arm) return;
+    armContext.drawImage(arm, 0, 0);
+    armCanvas.hidden = false;
+  }
+  const materialSize = 192;
+  const materials = { hull: 0, litHull: 1, gravityHull: 2, hatch: 3, window: 4, deck: 5, gravityDeck: 6, ceilingLight: 7 };
+  let materialPixels: ImageData | undefined;
+  let floorPixels: ImageData | undefined;
+
+  function paintMaterial(column: number, top: number, height: number, material: number, u: number) {
+    if (!context || !shipMaterials.naturalWidth || height <= 0) return;
+    const sourceX = (material % 4) * materialSize + Math.min(materialSize - 1, Math.floor(u * materialSize));
+    const sourceY = Math.floor(material / 4) * materialSize;
+    context.drawImage(shipMaterials, sourceX, sourceY, 1, materialSize, column, top, 2, height);
+  }
+
+  function paintFloor(width: number, height: number, horizon: number, eyeHeight: number) {
+    if (!context || !materialPixels) return;
+    const firstRow = Math.ceil(horizon);
+    const rows = height - firstRow;
+    if (rows < 1) return;
+    if (floorPixels?.width !== width || floorPixels.height !== rows) {
+      floorPixels = context.createImageData(width, rows);
+    }
+    const { data } = floorPixels;
+    const { data: atlas, width: atlasWidth } = materialPixels;
+    const forwardX = Math.cos(heading);
+    const forwardY = Math.sin(heading);
+    const focalLength = height * 1.4;
+    const paintFallbackRing = !modelRenderer?.available() || !modelRenderer.hasMesh(gravityRing.mesh);
+
+    for (let row = 0; row < rows; row++) {
+      const depth = height * eyeHeight / (row + firstRow + 0.5 - horizon);
+      const light = Math.max(0, 1 - depth / 18);
+      const stepX = -forwardY * depth / focalLength;
+      const stepY = forwardX * depth / focalLength;
+      let worldX = x + depth * forwardX + (0.5 - width / 2) * stepX;
+      let worldY = y + depth * forwardY + (0.5 - width / 2) * stepY;
+      for (let column = 0; column < width; column++) {
+        const cellX = Math.floor(worldX);
+        const cellY = Math.floor(worldY);
+        const tile = deck[cellY]?.[cellX];
+        const material = tile === 'z' || tile === 'Z' ? materials.gravityDeck : materials.deck;
+        const u = Math.floor((worldX - cellX) * materialSize);
+        const v = Math.floor((worldY - cellY) * materialSize);
+        const source = ((materialSize + v) * atlasWidth + (material % 4) * materialSize + u) * 4;
+        const pixel = (row * width + column) * 4;
+        data[pixel] = 13 + (atlas[source] - 13) * light;
+        data[pixel + 1] = 23 + (atlas[source + 1] - 23) * light;
+        data[pixel + 2] = 35 + (atlas[source + 2] - 35) * light;
+        data[pixel + 3] = 255;
+        if (paintFallbackRing && material === materials.gravityDeck) {
+          const radius = Math.max(Math.abs(worldX - 12.5), Math.abs(worldY - 18.15),
+            (Math.abs(worldX - 12.5) + Math.abs(worldY - 18.15)) / Math.SQRT2);
+          const glow = Math.max(0, 1 - Math.abs(radius - 1.45) / 0.17) * light;
+          const core = Math.abs(radius - 1.45) < 0.035 ? light * 0.53 : 0;
+          data[pixel] += 105 * glow + 90 * core;
+          data[pixel + 1] += 39 * glow + 125 * core;
+          data[pixel + 2] += 120 * glow + 75 * core;
+        }
+        worldX += stepX;
+        worldY += stepY;
+      }
+    }
+    context.putImageData(floorPixels, 0, firstRow);
+  }
+
   function drawView() {
     if (!canvas || !context) return;
     const tile = tileAt(x, y);
     const zeroGravity = tile === 'z';
     if (gravityGuide) gravityGuide.hidden = !zeroGravity;
     if (walkingGuide) walkingGuide.hidden = zeroGravity;
-    const room = tile === 'l' ? 'Living room' : tile === 'k' ? 'Kitchen' : zeroGravity ? 'Zero-gravity room' : 'Main corridor';
+    const atUpperHatch = tile === '.' && Math.floor(y) === Math.floor(upperHatch.y);
+    const room = rooms[tile]?.name ?? (tile === 'S' ? 'Living room' : tile === 'U' ? 'Bedroom' :
+      tile === 'D' ? 'Zero-gravity airlock' : atUpperHatch ? 'Deck 2 hatch' : 'Hallway');
+    if (cookPanel) cookPanel.hidden = tile !== 'k';
+    if (recipePicker) recipePicker.disabled = meal !== 'empty' || Boolean(carriedIngredients.length || boardIngredients.length);
+    if (cookProgress) {
+      const instruction = {
+        empty: carriedIngredients.length
+          ? 'Carrying ' + carriedIngredients.length + '/3. Click the board with the spoon to put ingredients down (' + boardIngredients.length + '/3).'
+          : 'Open the fridge and click the ingredients. On the board: ' + boardIngredients.length + '/3.',
+        ingredients: knifeEquipped
+          ? 'Drag the knife to cut, or click an ingredient to pick it back up (' + cuts + '/' + recipe.cuts + ' cuts).'
+          : 'Click the knife on the cutting board to pick it up.',
+        chopped: 'Cook the ingredients in the pan on the stove.',
+        cooking: recipe.name + ' is cooking (' + heatSeconds + 's).',
+        onHeat: 'Take it off the heat! ' + heatSeconds + 's before it burns.',
+        ready: recipe.name + ' is ready to eat.',
+        burned: 'The food burned. Discard it at the stove to try again.',
+      }[meal];
+      if (cookProgress.textContent !== instruction) cookProgress.textContent = instruction;
+    }
     if (roomName && roomName.textContent !== room) roomName.textContent = room;
-    if (gravityAirlock) gravityAirlock.hidden = doorOpen || Math.hypot(x - 7.5, y - 4.5) > 1.6;
+    if (gravityAirlock) gravityAirlock.hidden = !canOpenGravityAirlock();
+    if (deckTransferButton) {
+      deckTransferButton.hidden = !canTransferDeck();
+      const label = y >= secondDeckStart ? 'Return to zero-gravity room (E)' : 'Ascend to Deck 2 (E)';
+      if (deckTransferButton.textContent !== label) deckTransferButton.textContent = label;
+    }
     const viewHeight = canvas.clientHeight;
     if (!viewHeight) return;
-    const renderWidth = Math.max(1, Math.round(270 * canvas.clientWidth / viewHeight));
+    drawWristMap();
+    const renderWidth = Math.max(1, Math.round(cockpitHeight * canvas.clientWidth / viewHeight));
     if (canvas.width !== renderWidth) canvas.width = renderWidth;
+    if (canvas.height !== cockpitHeight) canvas.height = cockpitHeight;
     const { width, height } = canvas;
     const horizon = height / 2;
-    const eyeHeight = sitting ? 0.32 : 0.65;
+    const solidDepth = new Float64Array(height);
+    const solidLayer = new Int32Array(height);
+    const solidFace = new Uint8Array(height);
+    const eyeHeight = restingOn === 'B' ? 0.23 : restingOn ? 0.32 : tile === 'k' ? 0.78 : 0.65;
     target = undefined;
+    knifeHitAreas.length = 0;
+    vegetableHitAreas.length = 0;
+    prepBoardHitAreas.length = 0;
+    ingredientHitAreas.length = 0;
     context.fillStyle = '#101a2a';
     context.fillRect(0, 0, width, horizon);
     const floor = context.createLinearGradient(0, horizon, 0, height);
     floor.addColorStop(0, '#131e31');
-    floor.addColorStop(1, tile === 'l' ? '#765665' : tile === 'k' ? '#3e7972' : zeroGravity ? '#534e94' : '#536882');
+    floor.addColorStop(1, rooms[tile]?.floor ?? '#536882');
     context.fillStyle = floor;
     context.fillRect(0, horizon, width, horizon);
+    paintFloor(width, height, horizon, eyeHeight);
 
     const players = remotePlayers.flatMap((position) => {
       const dx = position.x - x;
@@ -306,7 +1477,7 @@
       const forward = dx * Math.cos(heading) + dy * Math.sin(heading);
       if (forward <= 0.2) return [];
       const sideways = -dx * Math.sin(heading) + dy * Math.cos(heading);
-      const playerHeight = height * 0.8 / forward;
+      const playerHeight = height * (position.seated ? 0.52 : 0.8) / forward;
       return [{
         forward,
         playerCenter: width / 2 + height * 1.4 * sideways / forward,
@@ -314,107 +1485,432 @@
         playerWidth: height * 0.42 / forward,
         playerTop: horizon + height * eyeHeight / forward - playerHeight,
       }];
-    }).sort((a, b) => b.forward - a.forward);
+    });
 
+    const liveRenderer = modelRenderer?.available() ? modelRenderer : undefined;
+    const visibleModels = liveRenderer ? shipModels.filter(({ id, mesh, state }) => id !== seatedAt &&
+      (!state || (state === 'open') === activeFurniture.has(id)) && liveRenderer.hasMesh(mesh)) : [];
+    const replacedProps = new Set(visibleModels.map(({ id }) => id));
+    const visibleBulkheads = new Set<ShipModel>();
+    const hasBedpodWalls = liveRenderer?.hasMesh('Bedroom bedpod wall');
+    const hasTubePlanters = liveRenderer?.hasMesh('Bedroom tube planter');
+    const visibleDeck = new Set<ShipModel>();
+    const visibleCeiling = new Set<ShipModel>();
+    const hasDeckMeshes = liveRenderer?.hasMesh('Deck plate');
+    let showGravityRing = false;
+    const depthColumns = Math.ceil(width / 2);
+    if (liveRenderer && modelOcclusion.length !== depthColumns * height) {
+      modelOcclusion = new Float32Array(depthColumns * height);
+    }
+
+    const solidObjects = [
+      ...seating,
+      ...roomProps,
+      ...(activeFurniture.has(coffeeTableDisplay.id) ? [coffeeTableDisplay] : []),
+      ...kitchenFixtures.map(({ tile, column, row, id }) => ({
+        tile, id, parts: kitchenParts(tile, column, row, activeFurniture.has(id)),
+      })),
+    ];
     for (let column = 0; column < width; column += 2) {
       const offset = Math.atan((column - width / 2) / (height * 1.4));
       const angle = heading + offset;
       let distance = 0.025;
       let hitX = x;
       let hitY = y;
-      let prop: { tile: string; id: string; distance: number; end: number; side: boolean } | undefined;
+      const props: { tile: string; id: string; distance: number; end: number; side: boolean; face: number; tubeHeight?: number; solid?: Omit<SolidPart, 'bounds'>; fixtureU?: number; facetShade?: number; replaced?: boolean }[] = [];
+      const sampledProps = new Set<string>();
+      const rayX = Math.cos(angle);
+      const rayY = Math.sin(angle);
+      const projection = Math.cos(offset);
       while (true) {
         const hit = tileAt(hitX, hitY);
         if (furniture[hit]) {
           const id = Math.floor(hitX) + ':' + Math.floor(hitY);
-          const side = Math.abs(hitX - Math.round(hitX)) < Math.abs(hitY - Math.round(hitY));
-          prop ??= { tile: hit, id, distance, end: distance, side };
-          if (prop.id === id) prop.end = distance;
+          if (hit === 'U' || hit === 'S' || hit === 'T' || kitchenTiles.has(hit)) {
+            // These objects are projected from their individual solid parts below.
+          } else if (hit === 'P') {
+            if (!sampledProps.has(id)) {
+              sampledProps.add(id);
+              const column = Math.floor(hitX);
+              const row = Math.floor(hitY);
+                const [cx, cy] = tubeCenter(column, row);
+                const dx = cx - x;
+                const dy = cy - y;
+                const across = (dx * rayY - dy * rayX) / tubeRadius;
+                if (Math.abs(across) < 1) {
+                  const center = dx * rayX + dy * rayY;
+                  const chord = tubeRadius * Math.sqrt(1 - across ** 2);
+                  props.push({ tile: hit, id, distance: center - chord, end: center + chord, side: false, face: across, tubeHeight: 1.05 });
+                }
+            }
+          } else {
+            const side = Math.abs(hitX - Math.round(hitX)) < Math.abs(hitY - Math.round(hitY));
+            if (hit === 'B' && (side || !'rPU'.includes(tileAt(hitX, Math.floor(hitY) - Math.sign(rayY))))) break;
+            const prop = props.at(-1);
+            if (prop?.id === id) prop.end = distance;
+            else props.push({ tile: hit, id, distance, end: distance, side, face: (side ? hitY : hitX) % 1 });
+            if (hit === 'B') break;
+          }
         }
-        else if (isWall(hitX, hitY)) break;
+        else if (isWall(hitX, hitY, false)) break;
         distance += 0.025;
-        hitX = x + Math.cos(angle) * distance;
-        hitY = y + Math.sin(angle) * distance;
+        hitX = x + rayX * distance;
+        hitY = y + rayY * distance;
       }
-      const correctedDistance = distance * Math.cos(offset);
+      for (const object of solidObjects) {
+        const { tile, id, parts } = object;
+        const usesModel = replacedProps.has(id) && object !== coffeeTableDisplay;
+        if (id === seatedAt) continue;
+        if ('bounds' in object) {
+          const span = rayBounds(object.bounds, rayX, rayY);
+          if (!span || span.near >= distance) continue;
+        }
+        for (const { bounds, ...solid } of parts) {
+          const span = rayFixture(bounds, solid.profile, rayX, rayY);
+          if (span && span.near < distance) {
+            let fixtureU: number | undefined;
+            if (solid.fixture) {
+              const [left, north, right, south] = bounds;
+              const nearX = x + rayX * span.near;
+              const nearY = y + rayY * span.near;
+              const { side } = solid.fixture;
+              if (side === 'west' && Math.abs(nearX - left) < 0.0001) fixtureU = (nearY - north) / (south - north);
+              if (side === 'north' && Math.abs(nearY - north) < 0.0001) fixtureU = (right - nearX) / (right - left);
+              if (side === 'south' && Math.abs(nearY - south) < 0.0001) fixtureU = (nearX - left) / (right - left);
+            }
+            const replaced = usesModel && solid.pick === undefined;
+            props.push({ tile, id, distance: span.near, end: Math.min(span.far, distance), side: false, face: 0, solid, fixtureU, facetShade: span.facetShade, replaced });
+          }
+        }
+      }
+      const correctedDistance = distance * projection;
+      if (hasDeckMeshes && column % 4 === 0) {
+        for (let depth = 0.15; depth < Math.min(distance, 14); depth += 0.39) {
+          const row = Math.floor(y + rayY * depth);
+          const column = Math.floor(x + rayX * depth);
+          const floor = deckModels[row]?.[column];
+          if (!floor) continue;
+          visibleDeck.add(floor);
+          const ceiling = ceilingModels[row]?.[column];
+          if (ceiling && liveRenderer?.hasMesh(ceiling.mesh)) visibleCeiling.add(ceiling);
+          if (floor.mesh === 'Gravity deck') showGravityRing = true;
+        }
+      }
       const wallHeight = height / correctedDistance;
       const ceilingHeight = zeroGravity ? 1.2 : 0.5;
       const top = horizon - wallHeight * (ceilingHeight + 0.65 - eyeHeight);
       const xEdge = Math.abs(hitX - Math.round(hitX));
       const yEdge = Math.abs(hitY - Math.round(hitY));
-      const alongWall = xEdge < yEdge ? hitY : hitX;
+      const sideWall = xEdge < yEdge;
+      const alongWall = sideWall ? hitY : hitX;
       const seam = alongWall % 1 < 0.055;
       const light = Math.max(18, 55 - correctedDistance * 5) - (seam ? 9 : 0);
       const wall = tileAt(hitX, hitY);
       const hue = wall === 'D' ? 37 : wall === 'S' ? 342 : wall === 'C' ? 164 : wall === 'Z' ? 266 : 216;
       context.fillStyle = 'hsl(' + hue + ' 39% ' + light + '%)';
-      context.fillRect(column, top, 2, wallHeight * (ceilingHeight + 0.5));
-      context.fillStyle = wall === 'D' ? '#ffd07d' : seam ? '#335b69' : '#78d8e8';
-      context.fillRect(column, top + wallHeight * 0.21, 2, Math.max(1, wallHeight * 0.025));
-      if (prop) {
-        if (Math.abs(column - width / 2) <= 1 && prop.distance <= 1.65) target = prop;
-        const item = furniture[prop.tile];
-        const active = activeFurniture.has(prop.id);
-        const scale = height / (prop.distance * Math.cos(offset));
-        const farScale = height / (prop.end * Math.cos(offset));
-        const base = horizon + scale * eyeHeight;
-        const top = base - scale * item.height;
-        context.fillStyle = item.color;
-        context.fillRect(column, top, 2, base - top);
-        if (prop.side) {
-          context.fillStyle = '#0004';
-          context.fillRect(column, top, 2, base - top);
+      context.fillRect(column, top, 2, wallHeight * (ceilingHeight + 0.65));
+      const wallX = Math.floor(hitX);
+      const wallY = Math.floor(hitY);
+      const bedpodWall = hasBedpodWalls && !sideWall ? bedpodWalls.get(`${wallX}:${wallY}`) : undefined;
+      const sceneWallDepth = bedpodWall ? correctedDistance + 0.56 * projection / Math.max(0.15, Math.abs(rayY)) : correctedDistance;
+      if (liveRenderer) {
+        if (bedpodWall) visibleBulkheads.add(bedpodWall);
+        for (const bulkhead of bulkheadsByTile.get(`${wallX}:${wallY}`) ?? []) {
+          if (liveRenderer.hasMesh(bulkhead.mesh)) visibleBulkheads.add(bulkhead);
         }
-        const farTop = horizon + farScale * (eyeHeight - item.height);
-        context.fillStyle = active && (prop.tile === 'T' || prop.tile === 'I') ? '#83ffef' : item.top;
-        context.fillRect(column, Math.min(top, farTop), 2, Math.max(1, Math.abs(top - farTop)));
-        if (prop.tile === 'C') {
-          context.fillStyle = active ? '#162c35' : '#9bccc2';
-          const drawer = active ? 0.18 : 0.035;
-          context.fillRect(column, top + scale * 0.12, 2, scale * drawer);
-        }
-        if (prop.tile === 'S') {
-          context.fillStyle = active ? '#da9aaf' : '#a95f77';
-          context.fillRect(column, Math.min(top, farTop) - scale * 0.08, 2, scale * 0.08);
-        }
-        if (prop.tile === 'T' && active) {
-          context.fillStyle = '#67f9ec70';
-          context.fillRect(column, Math.min(top, farTop) - scale * 0.13, 2, scale * 0.11);
-        }
-        if (prop.tile === 'I') {
-          context.fillStyle = active ? '#96ffef' : '#233442';
-          context.fillRect(column, top + scale * 0.08, 2, Math.max(1, scale * 0.025));
+      }
+      const insideGravity = 'zZ'.includes(tile);
+      const bridgeWindow = !sideWall && wallY === 0 && hitX >= 10 && hitX < 15;
+      const loungeWindow = !sideWall && wallY === 9 && hitX >= 5 && hitX < 8;
+      const observatoryWindow = !sideWall && wallY === secondDeckStart && hitX >= 17 && hitX < 22;
+      const windowU = observatoryWindow ? (hitX - 17) / 5 : bridgeWindow ? (hitX - 10) / 5 : (hitX - 5) / 3;
+      const wallPanel = (wallX + wallY) % 3 === 0 ? materials.litHull : materials.hull;
+      const material = wall === 'D' || (!sideWall && isDeckHatchWall(wallX, wallY)) ? materials.hatch
+        : bridgeWindow || loungeWindow || observatoryWindow ? materials.window
+        : insideGravity ? materials.gravityHull : wallPanel;
+      const wallScreenHeight = wallHeight * (ceilingHeight + 0.65);
+      if (material === materials.window) {
+        paintMaterial(column, top, wallScreenHeight, materials.hull, alongWall % 1);
+        paintMaterial(column, top, wallScreenHeight * 0.66, materials.window, windowU);
+      } else {
+        paintMaterial(column, top, wallScreenHeight, material, alongWall % 1);
+      }
+      const shade = Math.min(0.66, correctedDistance * 0.055 + (sideWall ? 0.13 : 0));
+      context.fillStyle = `rgba(4, 12, 22, ${shade})`;
+      context.fillRect(column, top, 2, wallScreenHeight);
+
+      const runsAlongX = Math.abs(rayX) > Math.abs(rayY);
+      const axis = runsAlongX ? x : y;
+      const direction = (runsAlongX ? rayX : rayY) / projection;
+      const step = 1 / Math.abs(direction);
+      const firstBoundary = (direction > 0 ? Math.floor(axis) + 1 - axis : axis - Math.ceil(axis) + 1) * step;
+      const surfaceLimit = Math.min(12, correctedDistance);
+      let nextBoundary = firstBoundary;
+      for (let depth = 0.05; depth < surfaceLimit;) {
+        if (nextBoundary <= depth) nextBoundary += step;
+        const far = Math.min(nextBoundary, surfaceLimit);
+        const sampleX = x + rayX * (depth + far) / (2 * projection);
+        const sampleY = y + rayY * (depth + far) / (2 * projection);
+        const across = runsAlongX ? sampleY : sampleX;
+        const u = across - Math.floor(across);
+        const headroom = ceilingHeight + 0.65 - eyeHeight;
+        const ceilingTop = horizon - height * headroom / depth;
+        const ceilingBottom = horizon - height * headroom / far;
+        const overhead = Math.floor(runsAlongX ? sampleX : sampleY) % 2 === 0;
+        const ceilingMaterial = insideGravity ? materials.gravityHull : overhead ? materials.ceilingLight : materials.hull;
+        paintMaterial(column, ceilingTop, ceilingBottom - ceilingTop, ceilingMaterial, u);
+        depth = far;
+      }
+
+      const nearest = props.reduce<(typeof props)[number] | undefined>((closest, prop) =>
+        !closest || prop.distance < closest.distance ? prop : closest, undefined);
+      if (nearest && furniture[nearest.tile]?.action && Math.abs(column - width / 2) <= 1 && nearest.distance <= 1.65) target = nearest;
+      const layers = [
+        ...props.filter((prop) => !prop.replaced).map((prop) => ({ depth: prop.distance * projection, prop })),
+        ...players.filter((player) => player.forward < correctedDistance &&
+          Math.abs(column + 1 - player.playerCenter) < player.playerWidth * 0.5)
+          .map((player) => ({ depth: player.forward, player })),
+      ].sort((a, b) => b.depth - a.depth);
+
+      // A shelf's top and an ingredient's front can have different depths in the same column.
+      solidDepth.fill(Infinity);
+      solidLayer.fill(-1);
+      const solidRanges: ([number, number] | undefined)[] = [];
+      for (const [index, layer] of layers.entries()) {
+        if (!('prop' in layer) || !layer.prop.solid) continue;
+        const { low, high } = layer.prop.solid;
+        const near = layer.depth;
+        const far = layer.prop.end * projection;
+        const top = horizon + Math.min((eyeHeight - high) / near, (eyeHeight - high) / far) * height;
+        const bottom = horizon + Math.max((eyeHeight - low) / near, (eyeHeight - low) / far) * height;
+        const first = Math.max(0, Math.floor(top));
+        const end = Math.min(height, Math.ceil(bottom));
+        solidRanges[index] = [first, end];
+        for (let row = first; row < end; row++) {
+          const slope = (horizon - row - 0.5) / height;
+          const depth = solidRayDepth(near, far, low, high, eyeHeight, slope);
+          if (depth >= solidDepth[row]) continue;
+          solidDepth[row] = depth;
+          solidLayer[row] = index;
+          solidFace[row] = depth <= near + 1e-6 ? 0 : slope < 0 ? 1 : 2;
         }
       }
 
-      for (const { forward, playerCenter, playerWidth, playerTop, playerHeight } of players) {
-        if (forward >= correctedDistance || (prop && forward >= prop.distance * Math.cos(offset))) continue;
+      const depthColumn = column / 2;
+      if (liveRenderer) {
+        const headroom = ceilingHeight + 0.65 - eyeHeight;
+        for (let row = 0; row < height; row++) {
+          const slope = (row + 0.5 - horizon) / height;
+          const horizontalSurface = slope > 0 ? eyeHeight / slope : headroom / -slope;
+          modelOcclusion[row * depthColumns + depthColumn] = Math.min(sceneWallDepth, horizontalSurface, solidDepth[row]);
+        }
+      }
+      for (const [bounds, color] of rugs) {
+        const span = rayBounds(bounds, rayX, rayY);
+        if (!span || span.near >= distance) continue;
+        const start = horizon + height * eyeHeight / (Math.min(span.far, distance) * projection);
+        const end = horizon + height * eyeHeight / (span.near * projection);
+        context.fillStyle = color;
+        context.fillRect(column, start, 2, end - start);
+        if (!hasDeckMeshes) continue;
+        for (let row = Math.ceil(start - 0.5); row < Math.min(height, Math.ceil(end - 0.5)); row++) {
+          const carpetDepth = height * (eyeHeight - 0.075) / (row + 0.5 - horizon);
+          const index = row * depthColumns + depthColumn;
+          modelOcclusion[index] = Math.min(modelOcclusion[index], carpetDepth);
+        }
+      }
+
+      function occludeModel(from: number, to: number, depth: number) {
+        if (!liveRenderer) return;
+        const first = Math.max(0, Math.floor(from + 0.5));
+        const end = Math.min(height, Math.floor(to + 0.5));
+        for (let row = first; row < end; row++) {
+          const pixel = row * depthColumns + depthColumn;
+          modelOcclusion[pixel] = Math.min(modelOcclusion[pixel], depth);
+        }
+      }
+
+      // Paint back to front so each piece covers only its projected silhouette.
+      for (const [index, layer] of layers.entries()) {
+        if ('prop' in layer) {
+          const { prop } = layer;
+          const item = furniture[prop.tile];
+          const active = activeFurniture.has(prop.id);
+          const scale = height / (prop.distance * projection);
+          const farScale = height / (prop.end * projection);
+          const base = horizon + scale * eyeHeight;
+          const top = base - scale * (item?.height ?? 0);
+          if (prop.solid) {
+            const { color, topColor, pick, low, high, fixture } = prop.solid;
+            const range = solidRanges[index];
+            if (!range) continue;
+            const [first, end] = range;
+            for (let row = first; row < end;) {
+              if (solidLayer[row] !== index) {
+                row++;
+                continue;
+              }
+              const start = row;
+              const face = solidFace[row++];
+              while (row < end && solidLayer[row] === index && solidFace[row] === face) row++;
+              context.fillStyle = face === 1 ? topColor ?? (prop.tile === 'S' ? '#dd9aab' : '#e1c9eb') : color;
+              context.fillRect(column, start, 2, row - start);
+              if (face === 0 && prop.facetShade) {
+                const shade = prop.facetShade;
+                context.fillStyle = shade < 0 ? `rgba(205, 241, 246, ${-shade})` : `rgba(3, 12, 24, ${shade})`;
+                context.fillRect(column, start, 2, row - start);
+              }
+              if (face === 0 && fixture && prop.fixtureU !== undefined && shipFixtures.naturalWidth) {
+                const faceTop = base - high * scale;
+                const faceHeight = (high - low) * scale;
+                const sourceX = fixture.panel * materialSize + Math.max(0, Math.min(materialSize - 1, Math.floor(prop.fixtureU * materialSize)));
+                const sourceTop = Math.max(0, (start - faceTop) / faceHeight * materialSize);
+                const sourceEnd = Math.min(materialSize, (row - faceTop) / faceHeight * materialSize);
+                if (sourceEnd > sourceTop) {
+                  context.drawImage(shipFixtures, sourceX, sourceTop, 1, sourceEnd - sourceTop,
+                    column, faceTop + sourceTop / materialSize * faceHeight, 2, (sourceEnd - sourceTop) / materialSize * faceHeight);
+                }
+              }
+              if (face === 2) {
+                context.fillStyle = '#0003';
+                context.fillRect(column, start, 2, row - start);
+              }
+              if (pick === undefined || prop.distance > 1.8) continue;
+              const area = { column, top: start, bottom: row };
+              if (typeof pick === 'number') {
+                const fromBoard = prop.tile === 'C';
+                ingredientHitAreas.push({ ...area, ingredient: pick, fromBoard });
+                if (fromBoard) vegetableHitAreas.push(area);
+              }
+              else if (pick === 'knife') knifeHitAreas.push(area);
+              else prepBoardHitAreas.push(area);
+            }
+            continue;
+          }
+          if (prop.tile === 'B') {
+            if (prop.side) continue;
+            const across = prop.face - 0.5;
+            const sign = podSigns.get(prop.id);
+            if (sign && Math.abs(across) < 0.36) {
+              const facing = hitY > y ? -across : across;
+              const sample = Math.min(sign.image.width - 1, Math.floor((facing / 0.72 + 0.5) * sign.image.width));
+              const signTop = base - scale * (bedpodWall ? 1.061 : 0.99);
+              const signHeight = scale * (bedpodWall ? 0.11 : 0.135);
+              context.drawImage(sign.image, sample, 0, 1, sign.image.height,
+                column, signTop, 2, signHeight);
+              if (bedpodWall) occludeModel(signTop, signTop + signHeight, layer.depth - 0.17);
+            }
+            if (bedpodWall) continue;
+            const radius = 0.27;
+            if (Math.abs(across) >= radius) continue;
+            const center = base - scale * 0.55;
+            const rim = scale * Math.sqrt(radius ** 2 - across ** 2);
+            occludeModel(center - rim, center + rim, layer.depth);
+            context.fillStyle = '#e6c6a1';
+            context.fillRect(column, center - rim, 2, rim * 2);
+            const inner = 0.23;
+            if (Math.abs(across) >= inner) continue;
+            const opening = scale * Math.sqrt(inner ** 2 - across ** 2);
+            context.fillStyle = '#172132';
+            context.fillRect(column, center - opening, 2, opening * 2);
+            const drawInset = (color: string, start: number, end: number) => {
+              const clippedTop = Math.max(center - opening, Math.min(start, end));
+              const clippedBottom = Math.min(center + opening, Math.max(start, end));
+              if (clippedBottom <= clippedTop) return;
+              context.fillStyle = color;
+              context.fillRect(column, clippedTop, 2, clippedBottom - clippedTop);
+            };
+            const grazing = Math.abs(rayX) < 0.001 ? Infinity : ((rayX > 0 ? inner : -inner) - across) / rayX;
+            const recess = Math.min(0.89, grazing);
+            const projectBed = (depth: number, elevation: number) =>
+              horizon + height * (eyeHeight - elevation) / ((prop.distance + depth) * projection);
+            drawInset('#243044', projectBed(recess, 0.76), projectBed(recess, 0.33));
+            drawInset('#795d53', projectBed(0.1, 0.41), projectBed(0.1, 0.33));
+            drawInset('#d6bcb0', projectBed(0.1, 0.46), projectBed(0.1, 0.41));
+            drawInset('#a4a9c6', projectBed(0.1, 0.46), projectBed(recess, 0.46));
+            if (recess > 0.55) {
+              drawInset('#c2c6dc', projectBed(0.35, 0.46), projectBed(0.41, 0.46));
+              drawInset('#f4ebdb', projectBed(0.63, 0.50), projectBed(recess, 0.46));
+            }
+            continue;
+          }
+          if (prop.tubeHeight) {
+            if (hasTubePlanters) continue;
+            const tubeHeight = prop.tubeHeight;
+            const across = prop.face;
+            const tubeTop = base - scale * tubeHeight;
+            context.fillStyle = Math.abs(across) > 0.8 ? '#bff9ed85' : across < -0.35 ? '#b8f1e95c' : '#8de0d62e';
+            context.fillRect(column, tubeTop, 2, base - tubeTop);
+            context.fillStyle = '#506960';
+            context.fillRect(column, base - scale * 0.07, 2, scale * 0.07);
+            context.fillRect(column, tubeTop, 2, Math.max(1, scale * 0.025));
+            for (const [leafCenter, leafHeight] of [[-0.4, 0.39], [0.35, 0.54], [-0.16, 0.68]]) {
+              const taper = 1 - Math.abs(across - leafCenter) / 0.48;
+              if (taper <= 0) continue;
+              const thickness = scale * 0.04 * taper;
+              context.fillStyle = '#7cd18e';
+              context.fillRect(column, base - scale * tubeHeight * leafHeight - thickness / 2, 2, thickness);
+            }
+            if (Math.abs(across) < 0.12) {
+              context.fillStyle = '#4b9569';
+              context.fillRect(column, base - scale * tubeHeight * 0.75, 2, scale * tubeHeight * 0.61);
+            }
+            continue;
+          }
+          context.fillStyle = item.color;
+          context.fillRect(column, top, 2, base - top);
+          occludeModel(top, base, layer.depth);
+          if (prop.side) {
+            context.fillStyle = '#0004';
+            context.fillRect(column, top, 2, base - top);
+          }
+          const farTop = horizon + farScale * (eyeHeight - item.height);
+          context.fillStyle = item.top;
+          context.fillRect(column, Math.min(top, farTop), 2, Math.max(1, Math.abs(top - farTop)));
+          continue;
+        }
+        const { playerCenter, playerWidth, playerTop, playerHeight } = layer.player;
         const slice = Math.abs(column + 1 - playerCenter) / playerWidth;
+        const drawPart = (color: string, start: number, length: number) => {
+          context.fillStyle = color;
+          const top = playerTop + playerHeight * start;
+          const height = playerHeight * length;
+          context.fillRect(column, top, 2, height);
+          occludeModel(top, top + height, layer.depth);
+        };
         if (slice < 0.35) {
-          context.fillStyle = '#f6b967';
-          context.fillRect(column, playerTop, 2, playerHeight * 0.34);
-          context.fillStyle = '#283950';
-          context.fillRect(column, playerTop + playerHeight * 0.12, 2, playerHeight * 0.11);
+          drawPart('#f6b967', 0, 0.34);
+          drawPart('#283950', 0.12, 0.11);
         }
-        if (slice < 0.5) {
-          context.fillStyle = '#d78238';
-          context.fillRect(column, playerTop + playerHeight * 0.34, 2, playerHeight * 0.41);
-        }
+        drawPart('#d78238', 0.34, 0.41);
         if (slice > 0.08 && slice < 0.37) {
-          context.fillStyle = '#b86b33';
-          context.fillRect(column, playerTop + playerHeight * 0.75, 2, playerHeight * 0.25);
+          drawPart('#b86b33', 0.75, 0.25);
         }
       }
     }
+    const models = liveRenderer?.draw(width, height, modelOcclusion, x, y, eyeHeight, heading,
+      [...visibleModels, ...visibleBulkheads, ...visibleDeck, ...visibleCeiling,
+        ...(showGravityRing && liveRenderer.hasMesh(gravityRing.mesh) ? [gravityRing] : [])]);
+    if (models) context.drawImage(models, 0, 0);
     if (furnitureButton) {
-      furnitureButton.hidden = !target && !sitting;
-      if (sitting) furnitureButton.textContent = 'Stand up (E)';
+      furnitureButton.hidden = !target && !restingOn;
+      if (restingOn) furnitureButton.textContent = furniture[restingOn].undo + ' (E)';
       else if (target) {
         const item = furniture[target.tile];
-        furnitureButton.textContent = (activeFurniture.has(target.id) ? item.undo : item.action) + ' (E)';
+        const pod = podSigns.get(target.id);
+        furnitureButton.textContent = (pod ? 'Enter ' + pod.name : activeFurniture.has(target.id) ? item.undo : item.action) + ' (E)';
       }
     }
-    reticle?.classList.toggle('can-interact', Boolean(target || sitting));
+    if (cookButton) {
+      const action = cookingAction();
+      if (!action && document.activeElement === cookButton) {
+        if (furnitureButton && !furnitureButton.hidden) furnitureButton.focus();
+        else interior?.querySelector<HTMLButtonElement>('[data-move="ArrowUp"]')?.focus();
+      }
+      cookButton.hidden = !action;
+      if (action) cookButton.textContent = action + ' (R)';
+    }
+    reticle?.classList.toggle('can-interact', Boolean(target || restingOn));
   }
 
   function showFeedback(message: string) {
@@ -424,28 +1920,255 @@
     feedbackTimer = window.setTimeout(() => { furnitureFeedback.textContent = ''; }, 1800);
   }
 
-  function interact() {
-    if (sitting) {
-      sitting = false;
-      showFeedback('You stood up.');
-    } else if (target) {
-      const { tile, id } = target;
-      if (tile === 'S') {
-        sitting = true;
-        showFeedback('You sat on the couch.');
-      } else {
-        if (!activeFurniture.delete(id)) activeFurniture.add(id);
-        const active = activeFurniture.has(id);
-        const names: Record<string, string> = { T: 'Table display', I: 'Island lights' };
-        showFeedback(tile === 'C'
-          ? (active ? 'Drawer open.' : 'Drawer closed.')
-          : names[tile] + (active ? ' on.' : ' off.'));
+  function cookingAction() {
+    if (!target || restingOn) return;
+    if (target.id === prepBoardId && carriedIngredients.length) return 'Put ingredient on board';
+    if (target.tile === 'C' && canPickUpKnife() && target.id.endsWith(':6')) {
+      return 'Pick up knife';
+    }
+    if (target.tile === 'C' && meal === 'ingredients' && knifeEquipped && (!choppingBoard || choppingBoard === target.id)) {
+      return 'Chop ingredients (' + cuts + '/' + recipe.cuts + ')';
+    }
+    if (target.tile === 'O' && meal === 'chopped') return 'Cook ' + recipe.name;
+    if (target.tile === 'O' && meal === 'onHeat') return 'Take off heat';
+    if (target.tile === 'O' && meal === 'ready') return 'Eat ' + recipe.name;
+    if (target.tile === 'O' && meal === 'burned') return 'Discard burned food';
+  }
+
+  function canPickUpKnife() {
+    return !restingOn && !knifeEquipped && (meal === 'empty' || meal === 'ingredients');
+  }
+
+  function knifeIsUnderPointer(event: PointerEvent | MouseEvent) {
+    return canPickUpKnife() && isUnderPointer(event, knifeHitAreas);
+  }
+
+  function isUnderPointer(event: MouseEvent, areas: HitArea[]) {
+    return Boolean(hitAreaUnderPointer(event, areas));
+  }
+
+  function hitAreaUnderPointer<T extends HitArea>(event: MouseEvent, areas: T[]) {
+    if (!canvas) return;
+    const bounds = canvas.getBoundingClientRect();
+    const scale = canvas.height / bounds.height;
+    const column = (event.clientX - bounds.left) * canvas.width / bounds.width;
+    const row = (event.clientY - bounds.top) * scale;
+    const tolerance = 6 * scale;
+    let result: T | undefined;
+    let closest = Infinity;
+    for (const area of areas) {
+      const dx = Math.max(0, area.column - column, column - area.column - 2);
+      const dy = Math.max(0, area.top - row, row - area.bottom);
+      const distance = Math.hypot(dx, dy);
+      if (distance <= tolerance && distance < closest) {
+        result = area;
+        closest = distance;
       }
+    }
+    return result;
+  }
+
+  function placeIngredient() {
+    const ingredient = carriedIngredients.shift();
+    if (ingredient === undefined) return;
+    boardIngredients.push(ingredient);
+    if (boardIngredients.length === recipe.colors.length) {
+      choppingBoard = prepBoardId;
+      meal = cuts === recipe.cuts ? 'chopped' : 'ingredients';
     }
     drawView();
   }
 
-  const keys: Record<string, string> = { w: 'ArrowUp', s: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight' };
+  function ingredientUnderPointer(event: MouseEvent) {
+    if (restingOn || cutInProgress || carriedIngredients.length >= 3) return;
+    return hitAreaUnderPointer(event, ingredientHitAreas);
+  }
+
+  function pickIngredient(ingredient: number, fromBoard: boolean) {
+    if (carriedIngredients.includes(ingredient)) return false;
+    const slot = boardIngredients.indexOf(ingredient);
+    if (fromBoard) {
+      if (slot === -1) return false;
+      boardIngredients.splice(slot, 1);
+      meal = 'empty';
+    } else if (meal !== 'empty' || slot !== -1) {
+      return false;
+    }
+    carriedIngredients.push(ingredient);
+    drawView();
+    return true;
+  }
+
+  function pickUpKnife() {
+    knifeEquipped = true;
+    if (heldKnife) heldKnife.hidden = false;
+    if (canvas) canvas.style.cursor = '';
+    drawView();
+  }
+
+  function startCut() {
+    if (meal !== 'ingredients' || !knifeEquipped || !choppingBoard || cutInProgress || restingOn) return;
+    cutInProgress = true;
+    heldKnife?.classList.add('chopping');
+    window.setTimeout(finishCut, cutDuration);
+  }
+
+  function cook() {
+    const previousMeal = meal;
+    if (updateHeat()) drawView();
+    if (meal !== previousMeal) return;
+    const action = cookingAction();
+    if (!action) return;
+    if (action === 'Pick up knife') {
+      pickUpKnife();
+      return;
+    }
+    if (action === 'Put ingredient on board') {
+      placeIngredient();
+      return;
+    }
+    switch (meal) {
+      case 'ingredients':
+        startCut();
+        break;
+      case 'chopped':
+        meal = 'cooking';
+        readyAt = performance.now() + recipe.seconds * 1000;
+        burnAt = readyAt + burnWindowSeconds * 1000;
+        heatSeconds = recipe.seconds;
+        heatTimer = window.setInterval(() => {
+          if (updateHeat()) drawView();
+        }, 150);
+        break;
+      case 'onHeat':
+        stopHeatTimer();
+        meal = 'ready';
+        completeRecipe(recipeId);
+        break;
+      case 'ready':
+      case 'burned':
+        meal = 'empty';
+        choppingBoard = undefined;
+        cuts = 0;
+        carriedIngredients.length = 0;
+        boardIngredients.length = 0;
+        break;
+    }
+    drawView();
+  }
+
+  function stopHeatTimer() {
+    window.clearInterval(heatTimer);
+    heatTimer = undefined;
+  }
+
+  function updateHeat(now = performance.now()) {
+    if (meal !== 'cooking' && meal !== 'onHeat') return false;
+    const previousMeal = meal;
+    if (now >= burnAt) {
+      meal = 'burned';
+      stopHeatTimer();
+    } else if (now >= readyAt) {
+      meal = 'onHeat';
+    }
+    const seconds = Math.max(0, Math.ceil(((meal === 'cooking' ? readyAt : burnAt) - now) / 1000));
+    const changed = meal !== previousMeal || seconds !== heatSeconds;
+    heatSeconds = seconds;
+    return changed;
+  }
+
+  function finishCut() {
+    cutInProgress = false;
+    heldKnife?.classList.remove('chopping');
+    cuts++;
+    if (cuts === recipe.cuts) {
+      meal = 'chopped';
+      knifeEquipped = false;
+      if (heldKnife) heldKnife.hidden = true;
+    }
+    drawView();
+  }
+
+  let knifePointer: number | undefined;
+  let dragTouchedVegetables = false;
+
+  function moveKnife(event: PointerEvent) {
+    if (!heldKnife || !canvas || knifePointer !== event.pointerId) return;
+    const bounds = canvas.getBoundingClientRect();
+    heldKnife.style.setProperty('--knife-x', (event.clientX - bounds.left) + 'px');
+    heldKnife.style.setProperty('--knife-y', (event.clientY - bounds.top) + 'px');
+    dragTouchedVegetables ||= isUnderPointer(event, vegetableHitAreas);
+  }
+
+  heldKnife?.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || knifePointer !== undefined || cutInProgress ||
+        meal !== 'ingredients' || !knifeEquipped || restingOn) return;
+    event.preventDefault();
+    knifePointer = event.pointerId;
+    dragTouchedVegetables = false;
+    heldKnife.setPointerCapture(event.pointerId);
+    heldKnife.classList.add('dragging');
+    moveKnife(event);
+  });
+  heldKnife?.addEventListener('pointermove', moveKnife);
+  heldKnife?.addEventListener('pointerup', (event) => {
+    if (knifePointer !== event.pointerId) return;
+    moveKnife(event);
+    if (dragTouchedVegetables) startCut();
+  });
+  heldKnife?.addEventListener('lostpointercapture', () => {
+    knifePointer = undefined;
+    heldKnife.classList.remove('dragging');
+  });
+
+  function interact() {
+    if (restingOn) {
+      const wasSleeping = restingOn === 'B';
+      restingOn = undefined;
+      seatedAt = undefined;
+      if (standingPosition) {
+        ({ x, y, heading } = standingPosition);
+        standingPosition = undefined;
+      }
+      if (sleepView) sleepView.hidden = true;
+      showFeedback(wasSleeping ? 'You woke up.' : 'You stood up.');
+    } else if (target) {
+      const { tile, id } = target;
+      if (tile === 'S' || tile === 'B' || tile === 'U') {
+        restingOn = tile;
+        if (tile === 'B') {
+          if (sleepPodName) sleepPodName.textContent = podSigns.get(id)?.name ?? 'Sleep pod';
+          if (sleepView) sleepView.hidden = false;
+        } else {
+          const seat = seating.find((item) => item.id === id);
+          if (seat) {
+            const [left, top, right, bottom] = seat.parts[0].bounds;
+            standingPosition = { x, y, heading };
+            seatedAt = id;
+            x = (left + right) / 2;
+            y = (top + bottom) / 2;
+            heading = seat.facing;
+          }
+          showFeedback(tile === 'U' ? 'You sat in the armchair.' : 'You sat on the couch.');
+        }
+      } else {
+        const active = !activeFurniture.has(id);
+        const hostLink = hosting ? undefined : [...connections.values()][0];
+        if (hostLink?.open) hostLink.send({ x, y, action: id, active });
+        else setFurniture(id, active);
+        const names: Record<string, string> = { T: 'Table display', I: 'Island lights', C: 'Drawer', F: 'Fridge', O: 'Oven' };
+        const isDoor = 'CFO'.includes(tile);
+        showFeedback(names[tile] + (isDoor ? (active ? ' open.' : ' closed.') : (active ? ' on.' : ' off.')));
+      }
+    }
+    drawView();
+    sendPositions();
+  }
+
+  const keys: Record<string, string> = { w: 'ArrowUp', s: 'ArrowDown', a: 'strafeLeft', d: 'strafeRight' };
+  const movementAngles = new Map([
+    ['ArrowUp', 0], ['ArrowDown', Math.PI], ['strafeLeft', -Math.PI / 2], ['strafeRight', Math.PI / 2],
+  ]);
 
   function translate(dx: number, dy: number) {
     const clearance = 0.16;
@@ -464,10 +2187,11 @@
   function move(key: string, elapsed: number) {
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
       heading += (key === 'ArrowLeft' ? -2.2 : 2.2) * elapsed;
-    } else if (key === 'ArrowUp' || key === 'ArrowDown') {
-      if (inZeroGravity() || sitting) return;
-      const step = (key === 'ArrowUp' ? 2.6 : -2.6) * elapsed;
-      translate(Math.cos(heading) * step, Math.sin(heading) * step);
+    } else if (!inZeroGravity() && !restingOn) {
+      const angle = movementAngles.get(key);
+      if (angle === undefined) return;
+      const step = 2.6 * elapsed;
+      translate(Math.cos(heading + angle) * step, Math.sin(heading + angle) * step);
     }
   }
 
@@ -492,6 +2216,17 @@
     frame = requestAnimationFrame(animate);
   }
 
+  function holdDirection(source: string, direction: string) {
+    if (pushMovement(direction)) return;
+    const wasIdle = heldKeys.size === 0 && frame === undefined;
+    heldKeys.set(source, direction);
+    if (wasIdle) {
+      move(direction, 1 / 60);
+      drawView();
+    }
+    startAnimation();
+  }
+
   function push(angle: number) {
     if (!inZeroGravity()) return;
     driftX = Math.cos(angle) * 2.8;
@@ -499,6 +2234,13 @@
     if (Math.abs(driftX) < 0.001) driftX = 0;
     if (Math.abs(driftY) < 0.001) driftY = 0;
     startAnimation();
+  }
+
+  function pushMovement(direction: string) {
+    const angle = movementAngles.get(direction);
+    if (angle === undefined || !inZeroGravity()) return false;
+    push(heading + angle);
+    return true;
   }
 
   function releaseKeys() {
@@ -510,18 +2252,68 @@
 
   airlock?.addEventListener('click', () => {
     interior?.showModal();
+    updateClock();
+    window.clearInterval(clockTimer);
+    clockTimer = window.setInterval(updateClock, 1000);
     drawView();
   });
-  gravityAirlock?.addEventListener('click', () => {
+  function canOpenGravityAirlock() {
+    return !doorOpen && Math.hypot(x - doorColumn - 0.5, y - doorRow - 0.5) <= 1.6;
+  }
+
+  function canTransferDeck() {
+    if (restingOn) return false;
+    const upstairs = y >= secondDeckStart;
+    if (!upstairs && !inZeroGravity()) return false;
+    const hatch = upstairs ? upperHatch : gravityHatch;
+    return Math.hypot(x - hatch.x, y - hatch.y) <= 0.83;
+  }
+
+  function transferDeck() {
+    if (!canTransferDeck()) return;
+    const upstairs = y >= secondDeckStart;
+    const destination = upstairs ? gravityHatch : upperHatch;
+    releaseKeys();
+    x = destination.x;
+    y = destination.y;
+    heading = -Math.PI / 2;
+    showFeedback(upstairs ? 'Returned to the zero-gravity room.' : 'Arrived on Deck 2.');
+    drawView();
+    sendPositions();
+  }
+
+  function openGravityAirlock() {
+    if (!canOpenGravityAirlock()) return;
+    const doorHadFocus = document.activeElement === gravityAirlock;
     doorOpen = true;
     drawView();
-    interior?.querySelector<HTMLButtonElement>('[data-move="ArrowUp"]')?.focus();
-  });
+    if (doorHadFocus) (hologram?.hidden ? hologramRestore : hologramToggle)?.focus({ preventScroll: true });
+  }
+  gravityAirlock?.addEventListener('click', openGravityAirlock);
+  deckTransferButton?.addEventListener('click', transferDeck);
   if (canvas) new ResizeObserver(drawView).observe(canvas);
   furnitureButton?.addEventListener('click', interact);
+  cookButton?.addEventListener('click', cook);
+  canvas?.addEventListener('pointermove', (event) => {
+    const ingredient = ingredientUnderPointer(event);
+    const board = !restingOn && carriedIngredients.length > 0 && isUnderPointer(event, prepBoardHitAreas);
+    canvas.style.cursor = ingredient || board || knifeIsUnderPointer(event) ? 'pointer' : '';
+  });
   canvas?.addEventListener('click', (event) => {
+    const ingredient = ingredientUnderPointer(event);
+    if (ingredient && pickIngredient(ingredient.ingredient, ingredient.fromBoard)) return;
+    if (!restingOn && meal === 'empty') {
+      if (carriedIngredients.length && isUnderPointer(event, prepBoardHitAreas)) {
+        placeIngredient();
+        return;
+      }
+    }
+    if (knifeIsUnderPointer(event)) {
+      pickUpKnife();
+      return;
+    }
     if (!inZeroGravity()) {
-      if (target || sitting) {
+      if (target || restingOn) {
         const bounds = canvas.getBoundingClientRect();
         if (Math.abs(event.clientX - bounds.left - bounds.width / 2) <= 24 &&
             Math.abs(event.clientY - bounds.top - bounds.height / 2) <= 24) interact();
@@ -541,64 +2333,130 @@
   });
   interior?.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey ||
-      (event.target instanceof HTMLElement && event.target.closest('.multiplayer'))) return;
-    if (event.key.toLowerCase() === 'e' && (target || sitting)) {
+      event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
+    if (event.key.toLowerCase() === 'h') {
+      event.preventDefault();
+      if (!event.repeat) toggleHologram();
+      return;
+    }
+    const turnArrow = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+    if (!turnArrow && event.target instanceof HTMLElement &&
+        event.target.closest('.multiplayer, .hologram-settings, .wrist-directions')) return;
+    if (event.key.toLowerCase() === 'e' && (target || restingOn)) {
       event.preventDefault();
       if (!event.repeat) interact();
       return;
     }
-    if (event.key.toLowerCase() === 'a' && inZeroGravity()) {
+    if (event.key.toLowerCase() === 'e' && canOpenGravityAirlock()) {
       event.preventDefault();
-      if (!event.repeat) push(heading);
+      if (!event.repeat) openGravityAirlock();
+      return;
+    }
+    if (event.key.toLowerCase() === 'e' && canTransferDeck()) {
+      event.preventDefault();
+      if (!event.repeat) transferDeck();
+      return;
+    }
+    if (event.key.toLowerCase() === 'r' && cookingAction()) {
+      event.preventDefault();
+      if (!event.repeat) cook();
       return;
     }
     const direction = keys[event.key.toLowerCase()] ?? event.key;
-    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(direction)) return;
+    if (!turnArrow && !movementAngles.has(direction)) return;
     event.preventDefault();
     if (event.repeat) return;
-    heldKeys.set(event.code, direction);
-    if (frame !== undefined) return;
-    move(direction, 1 / 60);
-    drawView();
-    startAnimation();
+    holdDirection(event.code, direction);
   });
   window.addEventListener('keyup', (event) => {
     heldKeys.delete(event.code);
   });
   window.addEventListener('blur', releaseKeys);
-  interior?.addEventListener('close', releaseKeys);
+  interior?.addEventListener('close', () => {
+    releaseKeys();
+    window.clearInterval(clockTimer);
+  });
   interior?.querySelectorAll<HTMLButtonElement>('[data-move]').forEach((button) => {
-    button.addEventListener('click', () => {
-      move(button.dataset.move ?? '', 0.065);
+    button.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || !button.dataset.move) return;
+      event.preventDefault();
+      button.setPointerCapture(event.pointerId);
+      holdDirection('pointer:' + event.pointerId, button.dataset.move);
+    });
+    const releaseDirection = (event: PointerEvent) => heldKeys.delete('pointer:' + event.pointerId);
+    button.addEventListener('pointerup', releaseDirection);
+    button.addEventListener('pointercancel', releaseDirection);
+    button.addEventListener('lostpointercapture', releaseDirection);
+    button.addEventListener('click', (event) => {
+      if (event.detail !== 0) return;
+      const direction = button.dataset.move ?? '';
+      if (!pushMovement(direction)) move(direction, 0.065);
       drawView();
     });
   });
+
+  for (const option of document.querySelectorAll<HTMLInputElement>('.hologram-option input')) {
+    const key = 'space-x-' + option.id;
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved !== null) option.checked = saved === 'true';
+    } catch { /* Browser storage is optional. */ }
+    const apply = () => {
+      const controls = option.id === 'mobile-movement';
+      interior?.toggleAttribute(controls ? 'data-hide-movement' : 'data-hide-popups', !option.checked);
+      if (controls && !option.checked) {
+        for (const source of heldKeys.keys()) {
+          if (source.startsWith('pointer:')) heldKeys.delete(source);
+        }
+      }
+    };
+    apply();
+    option.addEventListener('change', () => {
+      apply();
+      try { localStorage.setItem(key, String(option.checked)); } catch { /* Browser storage is optional. */ }
+    });
+  }
+  shipMaterials.addEventListener('load', () => {
+    const atlas = document.createElement('canvas');
+    atlas.width = shipMaterials.naturalWidth;
+    atlas.height = shipMaterials.naturalHeight;
+    const atlasContext = atlas.getContext('2d');
+    if (atlasContext) {
+      atlasContext.drawImage(shipMaterials, 0, 0);
+      materialPixels = atlasContext.getImageData(0, 0, atlas.width, atlas.height);
+    }
+    drawView();
+  });
+  shipMaterials.src = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/ship-materials.png`;
+  shipFixtures.addEventListener('load', drawView);
+  shipFixtures.src = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/ship-fixtures.png`;
+  void loadShipModelRenderer(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/ship-props.mesh`).then((renderer) => {
+    modelRenderer = renderer;
+    drawSuitArm();
+    drawView();
+  }).catch((error: unknown) => console.error('Could not load the ship’s 3D models', error));
 </script>
 
 <style>
-  .multiplayer {
-    position: absolute;
-    z-index: 2;
-    top: 3.5rem;
-    left: 0.75rem;
-    box-sizing: border-box;
-    width: max-content;
-    max-width: calc(100% - 1.5rem);
-    max-height: calc(100% - 7rem);
-    overflow: auto;
-    padding: 0.5rem 0.65rem;
-    border-radius: 0.35rem;
-    background: #080e24ed;
-    text-align: left;
+  .multiplayer, .hologram-settings, .wrist-directions {
+    margin-top: 0.5rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid #8dfcff80;
+    pointer-events: auto;
   }
 
-  .multiplayer[open] {
-    width: min(30rem, calc(100% - 1.5rem));
-  }
-
-  .multiplayer summary {
+  .multiplayer summary, .hologram-settings summary, .wrist-directions summary {
     cursor: pointer;
   }
+  .wrist-directions { margin-bottom: 0.5rem; }
+  .wrist-directions[open] summary { margin-bottom: 0.4rem; }
+  .room-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem; }
+  .room-buttons button { padding: 0.3rem; }
+  .room-buttons button[aria-pressed="true"] { background: #244d61; border-color: #8dfcff; }
+  .recipe-guide { display: grid; gap: 0.25rem; margin-top: 0.5rem; }
+  .recipe-guide select { width: 100%; color-scheme: dark; font: inherit; }
+  .recipe-guide h4 { margin: 0.35rem 0 0; }
+  .recipe-checklist { margin: 0; padding-inline-start: 1.2rem; }
 
   #peer-status {
     margin: 0;
@@ -614,7 +2472,7 @@
     box-sizing: border-box;
     width: 100%;
     font: inherit;
-    resize: vertical;
+    color-scheme: dark;
   }
 
   #multiplayer-form label[for="local-code"]:has(+ [hidden]) {
@@ -626,6 +2484,25 @@
     gap: 0.5rem;
     flex-wrap: wrap;
   }
+  .ship-chat:not([hidden]) {
+    display: grid;
+    gap: 0.4rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid #8dfcff80;
+  }
+  .chat-log {
+    max-height: 7rem;
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+  .ship-chat input {
+    box-sizing: border-box;
+    width: 100%;
+    font: inherit;
+    color-scheme: dark;
+  }
+  .chat-emojis { display: flex; flex-wrap: wrap; gap: 0.2rem; }
+  .chat-emojis button { padding: 0.25rem; line-height: 1.2; }
 
   :global(body) {
     margin: 0;
@@ -763,6 +2640,7 @@
     margin: 0;
     padding: 0;
     border: 0;
+    overflow: clip;
     background: #192841;
     color: #effaff;
   }
@@ -770,6 +2648,7 @@
   .interior {
     position: relative;
     height: 100%;
+    overflow: clip;
     text-align: center;
   }
   .interior h2 {
@@ -794,8 +2673,12 @@
   .hologram {
     position: absolute;
     z-index: 1;
-    inset: 0 auto auto 0;
-    width: 9rem;
+    inset: auto 1rem 4.25rem auto;
+    box-sizing: border-box;
+    width: min(calc(12rem * var(--hologram-width, 1)), calc(100vw - 4rem));
+    height: calc(max(7rem, 100svh - 10rem) * var(--hologram-height, 0.7));
+    overflow: auto;
+    pointer-events: auto;
     padding: 0.55rem;
     border: 1px solid #8dfcff;
     border-radius: 0.4rem 1.25rem 0.4rem 0.4rem;
@@ -803,8 +2686,38 @@
     color: #e1fdff;
     text-align: left;
     box-shadow: 0 0 1rem #51e5ff66;
+    font-size: 0.875rem;
+    opacity: var(--hologram-opacity, 1);
   }
-  .hologram h3, .hologram p { margin: 0 0 0.25rem; font-size: 0.875rem; }
+  .hologram:has(.multiplayer[open], .hologram-settings[open]) > :not(details, .wrist-clock, .room-name) { display: none; }
+  .hologram h3, .hologram p { margin: 0 0 0.25rem; font-size: inherit; }
+  .wrist-clock {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.15rem 0.4rem;
+    padding-bottom: 0.35rem;
+    margin-bottom: 0.35rem;
+    border-bottom: 1px solid #8dfcff80;
+    font-variant-numeric: tabular-nums;
+  }
+  .hologram-sliders { display: grid; gap: 0.35rem; padding-block: 0.5rem; }
+  .hologram-sliders label { display: flex; justify-content: space-between; gap: 0.3rem; }
+  .hologram-sliders input { width: 100%; margin: 0; accent-color: #8dfcff; }
+  .hologram-option { display: flex; align-items: center; gap: 0.4rem; margin-block: 0.45rem; }
+  .hologram-option input { accent-color: #8dfcff; }
+  dialog[data-hide-movement] .movement,
+  dialog[data-hide-popups] :is(.gravity-airlock, .furniture-action, .furniture-feedback) { display: none; }
+  .wrist-map {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 24svh;
+    object-fit: contain;
+    margin-bottom: 0.4rem;
+    border-radius: 0.25rem;
+    background: #081d30;
+  }
   .hologram p:last-child { margin-bottom: 0; }
   .hologram kbd {
     display: inline-block;
@@ -815,43 +2728,188 @@
   }
   .spacesuit-arm {
     position: absolute;
-    top: 7.4rem;
-    left: 1rem;
+    top: 6.65rem;
+    left: clamp(-5rem, -7vw, -2.5rem);
     width: 19rem;
     height: 3.7rem;
-    transform: rotate(24deg);
+    transform: rotate(24deg) scale(1.75);
     transform-origin: left center;
-    border: 3px solid #252d3a;
-    border-radius: 1.8rem 0.5rem 0.5rem 1.5rem;
-    background: linear-gradient(90deg, #343e51 0 19%, #c9704e 19% 25%, transparent 25%),
-      linear-gradient(#f8e6cd, #a79d99);
+    transition: transform 420ms cubic-bezier(.22, .75, .25, 1);
+    border: 3px solid transparent;
   }
-  .spacesuit-arm span {
+  .spacesuit-arm[data-lowered] {
+    transform: translate(7rem, 16rem) rotate(49deg) scale(1.75);
+  }
+  .hologram-restore {
+    position: absolute;
+    right: 0;
+    top: 7rem;
+    min-height: 44px;
+    pointer-events: auto;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spacesuit-arm { transition: none; }
+  }
+  .spacesuit-arm .hologram-toggle {
     position: absolute;
     left: 3.3rem;
     top: -0.4rem;
-    width: 2rem;
-    height: 2.5rem;
-    border: 4px solid #364a5f;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    pointer-events: auto;
+    border: 4px solid #426278;
     border-radius: 0.4rem;
-    background: #86faff;
-    box-shadow: 0 0 0.9rem #59eaff;
+    background: linear-gradient(#b5fbff, #57dce9);
+    color: #102438;
+    box-shadow: inset 0 0 0 1px #d5ffffa0, 0 0.17rem 0 #162b3c, 0 0 0.65rem #59eaffaa;
   }
-  .interior { overflow: hidden; }
-  .room-status {
+  .spacesuit-arm:has(.suit-model:not([hidden])) .hologram-toggle {
+    left: 4.1rem;
+    top: 1.5rem;
+    transform: translate(-50%, -50%);
+    border: 0;
+    background: none;
+    color: #a9ffff;
+    font-size: 0.75rem;
+    box-shadow: none;
+    text-shadow: 0 0 0.25rem #5df2ff;
+  }
+  .suit-model {
     position: absolute;
-    top: 3rem;
-    left: 0.75rem;
-    max-width: calc(100% - 1.5rem);
-    padding: 0.45rem 0.65rem;
-    border-radius: 0.35rem;
-    background: #080e24dc;
-    text-align: left;
+    left: -5.3rem;
+    top: -1.4rem;
+    width: 25rem;
+    height: 6.25rem;
     pointer-events: none;
   }
-  .room-status p { margin: 0; font-size: 0.875rem; }
+  .interior:has(.sleep-view:not([hidden])) .wrist-display { visibility: hidden; }
+  .held-knife:not([hidden]) {
+    position: absolute;
+    bottom: 13%;
+    left: 25%;
+    width: clamp(4.5rem, 16vw, 11rem);
+    height: 1.65rem;
+    transform: rotate(-40deg);
+    transform-origin: 12% 50%;
+    pointer-events: auto;
+    cursor: grab;
+    touch-action: none;
+  }
+  .held-knife::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 0 25%;
+    clip-path: polygon(0 8%, 84% 8%, 100% 50%, 83% 88%, 0 88%);
+    background: linear-gradient(#a5c0cb, #eff7f7 54%, #78929e 55%, #c3dae1);
+  }
+  .held-knife.dragging {
+    bottom: auto;
+    left: var(--knife-x);
+    top: var(--knife-y);
+    transform: translate(-96%, -50%);
+    cursor: grabbing;
+  }
+  .held-knife span {
+    position: absolute;
+    inset: 15% 72% 12% 0;
+    border-radius: 0.7rem 0.15rem 0.15rem 0.7rem;
+    background: linear-gradient(#4e6170, #263644);
+    box-shadow: -0.6rem 0.45rem 0.1rem #b1a7a1;
+  }
+  .held-knife.chopping { animation: knife-stroke 280ms ease-in-out; }
+  @keyframes knife-stroke {
+    50% { transform: translate(22%, -7vh) rotate(7deg); }
+  }
+  .interior:has(.sleep-view:not([hidden])) .held-knife { visibility: hidden; }
+  @media (prefers-reduced-motion: reduce) {
+    .held-knife.chopping { animation: none; }
+  }
+  .sleep-view:not([hidden]) {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    padding-bottom: 38vh;
+    background: radial-gradient(ellipse at center, #182539, #040713 75%);
+    pointer-events: none;
+  }
+  .sleep-view p { position: relative; z-index: 1; margin: 0.2rem; }
+  .sleep-pod-name { color: #e6c6a1; font-weight: bold; }
+  .dream-scene {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+  .dream-stars { position: absolute; inset: 0; }
+  .dream-stars i {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: var(--size);
+    height: var(--size);
+    border-radius: 50%;
+    background: #d9f4ff;
+    box-shadow: 0 0 0.45rem #97eaff;
+    animation: dream-twinkle 3.9s var(--delay) ease-in-out infinite;
+  }
+  .dream-asteroid {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: min(var(--size), 15vw);
+    aspect-ratio: 1.1;
+    background:
+      radial-gradient(ellipse at 35% 32%, #494255 0 13%, transparent 15%),
+      radial-gradient(ellipse at 67% 65%, #51495b 0 15%, transparent 17%),
+      linear-gradient(145deg, #a697aa, #665b71 58%, #3b3549);
+    clip-path: polygon(13% 23%, 38% 4%, 68% 8%, 89% 25%, 99% 58%, 78% 86%, 46% 98%, 19% 82%, 3% 52%);
+    animation: dream-float 9s var(--delay) ease-in-out infinite alternate;
+  }
+  .dream-ship {
+    position: absolute;
+    left: 0;
+    top: 57%;
+    width: clamp(2.75rem, 9vw, 7rem);
+    aspect-ratio: 1.9;
+    background: linear-gradient(#effaff, #8dadce);
+    clip-path: polygon(0 16%, 24% 16%, 44% 35%, 80% 31%, 100% 52%, 80% 68%, 44% 64%, 24% 86%, 0 86%, 10% 53%);
+    animation: dream-flight 8s ease-in-out infinite;
+  }
+  .dream-ship::after {
+    content: '';
+    position: absolute;
+    top: 38%;
+    left: 62%;
+    width: 19%;
+    height: 25%;
+    border-radius: 50%;
+    background: #416d99;
+  }
+  @keyframes dream-twinkle {
+    0%, 100% { opacity: 0; }
+    45%, 60% { opacity: 1; }
+  }
+  @keyframes dream-float {
+    from { transform: translate(-0.8rem, 0.5rem) rotate(-8deg); }
+    to { transform: translate(0.8rem, -0.8rem) rotate(14deg); }
+  }
+  @keyframes dream-flight {
+    0% { left: -15%; top: 70%; transform: rotate(-12deg); }
+    24% { left: 22%; top: 40%; transform: rotate(-16deg); }
+    46% { left: 45%; top: 52%; transform: rotate(13deg); }
+    65% { left: 65%; top: 57%; transform: rotate(-9deg); }
+    84% { left: 83%; top: 24%; transform: rotate(-14deg); }
+    100% { left: 105%; top: 33%; transform: rotate(7deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dream-stars i, .dream-asteroid, .dream-ship { animation: none; }
+    .dream-ship { left: 49%; top: 20%; }
+  }
   .room-name { font-weight: bold; }
-  .gravity-airlock {
+  .gravity-airlock, .deck-transfer {
     position: absolute;
     z-index: 2;
     left: 50%;
@@ -866,6 +2924,9 @@
     transform: translateX(-50%);
   }
   .furniture-action { top: 55%; }
+  .cook-panel { margin: 0.4rem 0 0.6rem; }
+  .cook-objective { font-weight: bold; }
+  .cook-panel .cook-action { width: 100%; padding: 0.35rem; }
   .furniture-feedback {
     top: 65%;
     margin: 0;
@@ -902,6 +2963,7 @@
     background: #080e24;
   }
   .movement {
+    touch-action: none;
     position: absolute;
     bottom: 0.75rem;
     left: 0.75rem;
