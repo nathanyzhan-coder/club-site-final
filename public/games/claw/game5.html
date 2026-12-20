@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Unreasonable Quiz — My Arcade</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5eeda;color:#232329;font-family:Arial,Helvetica,sans-serif}main{max-width:940px;margin:auto;padding:24px}header,.bar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}a{color:inherit;font-weight:bold}h1{font-size:clamp(30px,6vw,54px);letter-spacing:-2px;margin:8px 0 22px}.eyebrow{font-size:12px;font-weight:900;letter-spacing:3px;color:#68614e}.bar{border-block:3px solid #232329;padding:15px 0;font-weight:900}.lives{color:#d34445}.arena{margin-top:20px;background:#fffdf5;border:4px solid #232329;box-shadow:8px 8px 0 #232329;min-height:450px;padding:32px;position:relative}.number{font-size:12px;letter-spacing:3px;font-weight:900;color:#706b60}h2{font-size:clamp(25px,4vw,40px);line-height:1.2;margin:25px 0;white-space:pre-line}.intro{line-height:1.7;max-width:580px;color:#625e53}.choices{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:28px 0}button{font:inherit;font-weight:900;color:#232329;border:3px solid #232329;border-radius:0;background:#f4cd49;padding:17px 20px;cursor:pointer;box-shadow:4px 4px 0 #232329}button:hover{background:#ffe78a;transform:translate(-1px,-1px)}button:active{transform:translate(3px,3px);box-shadow:1px 1px 0 #232329}button:focus-visible,a:focus-visible{outline:4px solid #437bcb;outline-offset:5px}.choice{min-height:80px;font-size:20px;background:#ece8df}.choice:hover{background:#f4cd49}.controls{display:flex;gap:16px;flex-wrap:wrap;margin-top:24px}.controls button{padding:10px 15px;font-size:13px;background:#fffdf5}.feedback{min-height:28px;font-weight:bold;color:#a33132;margin-top:22px}.help{font-size:13px;color:#625e53;line-height:1.7;margin-top:24px}.progress{height:7px;background:#ded8c7;margin-top:20px}.progress div{height:100%;background:#d34445;transition:width .2s}.secret{font:inherit;color:inherit;background:transparent;border:0;box-shadow:none;padding:0;text-decoration:underline;text-decoration-style:dotted}.secret:hover{background:#f4cd49;transform:none}.special{display:flex;align-items:center;justify-content:center;gap:16px;min-height:140px}.special button{font-size:23px}.dot{width:80px;height:80px;background:#427bbf;border-radius:50%}.small{font-size:12px;color:#706b60}[hidden]{display:none!important}@media(max-width:560px){main{padding:16px}.arena{padding:20px;box-shadow:5px 5px 0 #232329}.choices{gap:12px}.choice{font-size:16px;padding:15px 8px}h1{letter-spacing:-1px}.bar{font-size:13px}}
+</style>
+</head>
+<body><main>
+<header><div><span class="eyebrow">MY ARCADE / THINK SIDEWAYS</span><h1>The Unreasonable Quiz<span style="color:#d34445">.</span></h1></div><a href="#" onclick="window.frameElement?.closest('dialog')?.close(); return false">Back to lobby</a></header>
+<div class="bar"><span id="counter">100 QUESTIONS. QUESTIONABLE LOGIC.</span><span id="lives" class="lives">3 LIVES</span><span id="best">BEST: 0 / 100</span></div>
+<div class="progress" role="progressbar" aria-label="Quiz progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="fill" style="width:0%"></div></div>
+<section class="arena" aria-label="Quiz"><div id="number" class="number">EXPECT THE UNEXPECTED</div><h2 id="question" tabindex="-1">Common sense is optional.</h2><p id="intro" class="intro">100 original questions, including 11 increasingly difficult mazes. Three lives. Some answers are wordplay. Some are hiding in plain sight. Some buttons are absolutely up to something.<br><br>Get one wrong and lose a life. Lose all three and start over. You have two skips—use them wisely.</p><div id="choices" class="choices" hidden></div><div id="special" class="special" hidden></div><button id="start">LET’S DO THIS →</button><p id="feedback" class="feedback" role="status" aria-live="polite"></p><div id="controls" class="controls" hidden><button id="skip">SKIP (2 LEFT)</button><button id="restart">START OVER</button></div></section>
+<p class="help">Read carefully. You can use Tab and Enter to explore every answer.<br>An original trick quiz inspired by The Impossible Quiz. No timer. No mercy.</p>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const questions=[
+ {q:'How many letters are in “the alphabet”?',a:['26','11','12','Too many'],ok:1,why:'“the alphabet” has 11 letters. Spaces don’t count.'},
+ {q:'Find your way out. Maze 1 of 11.',type:'maze',map:['#####','#S..#','###.#','#E..#','#####'],why:'Follow the open passages from START to EXIT. Walls block your movement.'},
+ {q:'Click the smallest number.',a:['100','24','8','12'],ok:0,tiny:0,why:'Smallest on the screen. Not smallest in value.'},
+ {q:'What comes after December?',a:['January','A new year','?','February'],ok:2,why:'In that question, a question mark comes after December.'},
+ {q:'Find your way out. Maze 2 of 11.',type:'maze',map:['#######','#S#...#','#.#.#.#','#...#.#','#####.#','#E....#','#######'],why:'Follow the open passages from START to EXIT. Walls block your movement.'},
+ {q:'You pass the runner in second place.\nWhat place are you in?',a:['First','Second','Third','Out of breath'],ok:1,why:'You take their place: second.'},
+ {q:'Make this button say 5.',type:'count',why:'Press the counter until it reaches 5, then submit.'},
+ {q:'Which is heavier: a kilogram of feathers or a kilogram of bricks?',a:['Feathers','Bricks','They weigh the same','Depends on the bird'],ok:2,why:'A kilogram is a kilogram.'},
+ {q:'Remember this number: 17.\nNow choose the odd one out.',a:['2','4','7','8'],ok:2,why:'7 is the only odd number. Keep 17 in mind.'},
+ {q:'Find your way out. Maze 3 of 11.',type:'maze',map:['#########','#S....#.#','#####.#.#','#...#...#','#.#.###.#','#.#..E#.#','#.#####.#','#.......#','#########'],why:'Follow the open passages from START to EXIT. Walls block your movement.'},
+ {q:'What gets wetter as it dries?',a:['A towel','The sun','A fish','Your phone'],ok:0,why:'A towel dries other things by absorbing their water.'},
+ {q:'How many months have 28 days?',a:['1','2','12','Depends on the year'],ok:2,why:'Every month has at least 28 days.'},
+ {q:'Choose the RIGHT answer.',a:['Left','Wrong','Right','Also wrong'],ok:2,why:'The answer is the word “Right”.'},
+ {q:'Do absolutely nothing for 3 seconds.',type:'wait',why:'Patience. Let the countdown finish without clicking an answer.'},
+ {q:'What number did I tell you to remember?',a:['7','42','17','28'],ok:2,why:'Question 9 told you to remember 17.'},
+ {q:'What is at the end of everything?',a:['Nothing','The universe','G','A full stop'],ok:2,why:'The word “everything” ends with G.'},
+ {q:'A farmer has 10 sheep. All but 3 run away.\nHow many are left?',a:['7','0','3','10'],ok:2,why:'All BUT three ran away. Three stayed.'},
+ {q:'Find your way out. Maze 4 of 11.',type:'maze',map:['###########','#S..#.....#','###.#.###.#','#.#...#...#','#.#####.###','#....E#...#','#.#######.#','#...#.....#','#.#.#.#####','#.#.......#','###########'],why:'Follow the open passages from START to EXIT. Walls block your movement.'},
+ {q:'What can you break without touching it?',a:['A brick','A promise','A window','This quiz'],ok:1,why:'You can break a promise without touching anything.'},
+ {q:'Find your way out. Maze 5 of 11.',type:'maze',map:['#############','#S#.........#','#.#.#.#####.#','#.#.#.#.....#','#.###.#####.#','#...#.....#.#','###.###.#.#.#','#.#...#.#.#.#','#.###.###.#.#','#...#.....#.#','#.#.#######.#','#E#.........#','#############'],why:'Follow the open passages from START to EXIT. Walls block your movement.'},
+ {"q":"What has a neck but no head?","a":["Cat","Person","Snake","Bottle"],"ok":3,"why":"A bottle has a neck."},
+ {"q":"What has teeth but cannot bite?","a":["Shark","Mouse","Comb","Dog"],"ok":2,"why":"A comb has teeth."},
+ {"q":"What has hands but cannot clap?","a":["Crab","Clock","Monkey","Robot"],"ok":1,"why":"Clock hands tell the time."},
+ {"q":"What has one eye but cannot see?","a":["Needle","Owl","Cyclops","Pirate"],"ok":0,"why":"The hole in a needle is its eye."},
+ {q:'Find your way out. Maze 6 of 11.',type:'maze',map:['###############','#S......#.....#','#######.#.###.#','#.....#...#.#.#','#.###.#####.#.#','#...#.........#','###.###########','#.#.#...#.....#','#.#.#.#.#.#.#.#','#.#...#.#.#.#.#','#.#####.###.#.#','#.....#...#.#.#','#.###.###.#.#.#','#...#.......#E#','###############'],why:'Follow the open passages from START to EXIT. Walls block your movement.'},
+ {q:'Find your way out. Maze 7 of 11.',type:'maze',map:['#################','#S#...........#.#','#.#.#########.#.#','#...#.........#.#','#####.#########.#','#...#...#.......#','#.#.###.###.#.###','#.#...#...#.#...#','#.###.###.#####.#','#.#....E#.#.....#','#.#######.#.###.#','#.......#...#.#.#','#.#####.#####.#.#','#.#...#.......#.#','#.###.#.#######.#','#.....#.........#','#################'],why:'Follow the open passages from START to EXIT. Walls block your movement.'},
+ {"q":"What has a bed but never sleeps?","a":["Hotel guest","River","Baby","Dog"],"ok":1,"why":"Water flows over a riverbed."},
+ {"q":"What has a mouth but never eats?","a":["River","Lion","Bird","Chef"],"ok":0,"why":"A river has a mouth."},
+ {"q":"What has a thumb and fingers but is not alive?","a":["Hand","Ape","Alien","Glove"],"ok":3,"why":"A glove has spaces for fingers."},
+ {"q":"What goes up but never comes down?","a":["A lift","Rain","Your age","A ball"],"ok":2,"why":"Your age keeps increasing."},
+ {"q":"What can fill a room without taking up floor space?","a":["Sand","Light","Furniture","Boxes"],"ok":1,"why":"Light illuminates the room."},
+ {"q":"What can travel around the world while staying in a corner of an envelope?","a":["Stamp","Pilot","Suitcase","Cloud"],"ok":0,"why":"A stamp stays on the envelope."},
+ {"q":"What has many words but never speaks?","a":["Teacher","Parrot","Radio","Book"],"ok":3,"why":"A book contains written words."},
+ {"q":"What has branches but no leaves or trunk?","a":["Bush","Palm","Bank","Oak"],"ok":2,"why":"A bank can have branches."},
+ {q:'Find your way out. Maze 8 of 11.',type:'maze',map:['###################','#S#.......#.......#','#.#.#####.#####.#.#','#.#.#...#.....#.#.#','#.#.#.#######.#.###','#...#.#.......#...#','#####.#.#######.#.#','#.......#.....#.#.#','#.#######.###.#.#.#','#.........#.#.#.#.#','###########.#.#.#.#','#...#.......#.#.#.#','#.#.#.#.#.###.###.#','#.#E#.#.#.#...#...#','#.###.#.#.#.###.#.#','#.....#.#.#.....#.#','#.#####.#########.#','#.....#...........#','###################'],why:'Follow the open passages from START to EXIT. Walls block your movement.'},
+ {"q":"What has a ring but no finger?","a":["Telephone","Hand","Glove","Boxer"],"ok":0,"why":"A telephone rings."},
+ {q:'Find your way out. Maze 9 of 11.',type:'maze',map:['#####################','#S#.......#.........#','#.###.###.#.###.###.#','#.#...#.#.#...#.#...#','#.#.###.#.###.#.#.###','#.#.#.....#...#.#.#.#','#.#.#.#####.###.#.#.#','#.#.#...#.....#.#...#','#.#.###.#.#####.###.#','#...#...#.#.....#...#','#####.#####.#####.###','#...#.....#...#.#.#.#','#.#######.###.#.#.#.#','#.#.....#.....#.#.#.#','#.#.#.#########.#.#.#','#...#...........#.#.#','#.#####.#.#######.#.#','#.....#.#.#.....#...#','#####.#.###.###.###.#','#E....#.......#.....#','#####################'],why:'Follow the open passages from START to EXIT. Walls block your movement.'},
+ {q:'Find your way out. Maze 10 of 11.',type:'maze',map:['#######################','#S#...#E..#.........#.#','#.#.#.###.#.#####.#.#.#','#.#.#...#.#.#...#.#...#','#.#.###.#.#.#.#.#.###.#','#.#.#.....#.#.#.#...#.#','#.#.#######.#.#####.#.#','#.#.....#...#.#...#.#.#','#.###.#.#.###.#.#.#.#.#','#...#.#.#...#.#.#...#.#','###.###.###.#.#.#####.#','#.#...#...#...#.....#.#','#.###.#.#.###.#####.###','#.....#.#.#...#...#...#','#.#####.###.###.#####.#','#...#...........#.....#','###.#############.###.#','#.#.#...#.........#.#.#','#.#.#.#.#.#########.#.#','#.#.#.#.#.#.#.......#.#','#.#.#.#.#.#.#.###.###.#','#.....#...#.....#.....#','#######################'],why:'Follow the open passages from START to EXIT. Walls block your movement.'},
+ {"q":"What belongs to you but other people say more often?","a":["Your password","Your name","Your lunch","Your shoes"],"ok":1,"why":"Other people address you by your name."},
+ {"q":"What word becomes shorter when you add two letters?","a":["Short","Long","Tiny","Small"],"ok":0,"why":"Add ER to SHORT to make SHORTER."},
+ {"q":"What five-letter word sounds the same after its last four letters are removed?","a":["Train","Cloud","Stone","Queue"],"ok":3,"why":"Queue and Q sound the same."},
+ {"q":"What begins with E, ends with E, and can contain a letter?","a":["Eagle","Exercise","Envelope","Engine"],"ok":2,"why":"An envelope can contain a written letter."},
+ {"q":"What starts with T, ends with T, and has T inside?","a":["Ticket","Teapot","Tent","Toast"],"ok":1,"why":"A teapot contains tea."},
+ {"q":"What is in the middle of the word water?","a":["T","A fish","A","An ocean"],"ok":0,"why":"T is the third of five letters."},
+ {"q":"What appears once in minute, twice in moment, and never in hour?","a":["Time","O","N","M"],"ok":3,"why":"Count the letter M in each word."},
+ {"q":"What is the first letter of last?","a":["T","A","L","F"],"ok":2,"why":"The word last starts with L."},
+ {"q":"What is the last letter of first?","a":["R","T","L","F"],"ok":1,"why":"The word first ends with T."},
+ {"q":"What comes between sea and see in alphabetical order?","a":["Seal","Sun","Sky","Sand"],"ok":0,"why":"Sea comes before seal, which comes before see."},
+ {"q":"Which word reads the same backward?","a":["Lever","Lemon","Letter","Level"],"ok":3,"why":"LEVEL is a palindrome."},
+ {"q":"Which word contains a hidden animal: concatenate?","a":["Fox","Owl","Cat","Dog"],"ok":2,"why":"conCATenate contains CAT."},
+ {"q":"Which word contains all five vowels once?","a":["Lesson","Education","School","Class"],"ok":1,"why":"Education contains E, U, A, I, and O once each."},
+ {"q":"Which word has three consecutive pairs of identical letters?","a":["Bookkeeper","Balloon","Coffee","Committee"],"ok":0,"why":"b OO KK EE per has three consecutive pairs."},
+ {"q":"What comes directly after Q in the English alphabet?","a":["P","S","U","R"],"ok":3,"why":"The sequence is P, Q, R, S."},
+ {"q":"Which letter sounds like a question?","a":["L","F","Y","B"],"ok":2,"why":"Y sounds like why."},
+ {"q":"Which letter sounds like a drink?","a":["Z","T","K","X"],"ok":1,"why":"T sounds like tea."},
+ {"q":"Which letter sounds like a body of water?","a":["C","D","G","J"],"ok":0,"why":"C sounds like sea."},
+ {"q":"Which letter sounds like a flying insect?","a":["M","N","P","B"],"ok":3,"why":"B sounds like bee."},
+ {"q":"Which letter sounds like a line of people?","a":["H","R","Q","A"],"ok":2,"why":"Q sounds like queue."},
+ {"q":"Which letter sounds like a part of your face?","a":["W","I","E","V"],"ok":1,"why":"I sounds like eye."},
+ {"q":"You have three apples and take away two. How many apples do you have?","a":["2","1","3","0"],"ok":0,"why":"You have the two you took."},
+ {"q":"A dozen eggs contains how many eggs?","a":["10","6","24","12"],"ok":3,"why":"A dozen means twelve."},
+ {"q":"Half of two, plus two, is what?","a":["4","1","3","2"],"ok":2,"why":"Half of two is one, then add two."},
+ {"q":"What is 10 minus 10 divided by 10?","a":["10","9","0","1"],"ok":1,"why":"Division first: 10 minus 1 is 9."},
+ {"q":"What is 2 plus 3 times 4?","a":["14","20","24","9"],"ok":0,"why":"Multiply first: 2 plus 12."},
+ {"q":"What is 6 divided by 2, then multiplied by 3?","a":["1","6","3","9"],"ok":3,"why":"Work left to right: 3 times 3."},
+ {"q":"How many times can you subtract 5 from 25 before the starting number is no longer 25?","a":["Never","Twenty-five times","Once","Five times"],"ok":2,"why":"After the first subtraction the number is 20."},
+ {"q":"A bat and ball cost 110 cents. The bat costs 100 cents more. How much is the ball?","a":["55 cents","5 cents","10 cents","1 cent"],"ok":1,"why":"The ball is 5 and the bat is 105."},
+ {"q":"Five machines make five toys in five minutes. How long for one machine to make one toy?","a":["5 minutes","1 minute","25 minutes","10 minutes"],"ok":0,"why":"Each machine makes one toy in five minutes."},
+ {"q":"A patch doubles daily and fills a pond on day 10. When was it half full?","a":["Day 5","Day 2","Day 8","Day 9"],"ok":3,"why":"One doubling before full is half full."},
+ {"q":"How many sides does a triangle have?","a":["2","1","3","4"],"ok":2,"why":"A triangle has three sides."},
+ {"q":"How many corners does a circle have?","a":["360","0","1","2"],"ok":1,"why":"A circle has no corners."},
+ {"q":"How many edges does a cube have?","a":["12","6","8","24"],"ok":0,"why":"A cube has twelve edges, six faces, and eight vertices."},
+ {"q":"How many faces does a standard cube have?","a":["4","8","12","6"],"ok":3,"why":"Count its six square faces."},
+ {"q":"Which is larger: 0.9 or 0.10?","a":["Equal","Neither","0.9","0.10"],"ok":2,"why":"0.9 is nine tenths; 0.10 is one tenth."},
+ {"q":"Which fraction is largest?","a":["One third","Three quarters","One half","One quarter"],"ok":1,"why":"Three quarters is 0.75."},
+ {"q":"What is the next number: 1, 1, 2, 3, 5, 8?","a":["13","11","12","16"],"ok":0,"why":"Each number is the sum of the two before it."},
+ {"q":"What is the next number: 1, 4, 9, 16?","a":["20","24","32","25"],"ok":3,"why":"These are consecutive square numbers."},
+ {"q":"What is the next number: 2, 4, 8, 16?","a":["24","30","32","18"],"ok":2,"why":"Each number doubles."},
+ {"q":"How many zeros are in one thousand written in digits?","a":["1","3","2","4"],"ok":1,"why":"1000 has three zeros."},
+ {"q":"How many birthdays does a person have each year in this question?","a":["1","365","12","52"],"ok":0,"why":"Their birthday occurs once each year."},
+ {"q":"If yesterday was Monday, what is tomorrow?","a":["Tuesday","Sunday","Thursday","Wednesday"],"ok":3,"why":"Today is Tuesday, so tomorrow is Wednesday."},
+ {"q":"If tomorrow is Friday, what was yesterday?","a":["Saturday","Tuesday","Wednesday","Thursday"],"ok":2,"why":"Today is Thursday, so yesterday was Wednesday."},
+ {"q":"How many minutes are in an hour and a half?","a":["150","90","60","100"],"ok":1,"why":"60 plus 30 is 90."},
+ {"q":"How many seconds are in two minutes?","a":["120","100","60","200"],"ok":0,"why":"Two groups of 60 seconds."},
+ {"q":"A clock shows 3 o\u0027clock. What is the smaller angle between its hands?","a":["30 degrees","180 degrees","0 degrees","90 degrees"],"ok":3,"why":"The hands are a quarter turn apart."},
+ {"q":"How many days are in two complete weeks?","a":["12","16","14","10"],"ok":2,"why":"Seven times two is fourteen."},
+ {"q":"Which month comes directly before March?","a":["May","February","April","January"],"ok":1,"why":"February precedes March."},
+ {"q":"Which season follows spring in the usual four-season order?","a":["Summer","Winter","Autumn","Spring again"],"ok":0,"why":"Spring, summer, autumn, winter."},
+ {"q":"What is the day after the day before Thursday?","a":["Wednesday","Friday","Tuesday","Thursday"],"ok":3,"why":"The day before Thursday is Wednesday; the next day is Thursday."},
+ {"q":"An electric train heads north. Which way does its steam blow?","a":["South","West","It produces no steam","North"],"ok":2,"why":"This is an electric train, not a steam train."},
+ {"q":"Where do you bury survivors of a shipwreck?","a":["At home","You do not","On shore","At sea"],"ok":1,"why":"Survivors are alive."},
+ {"q":"A rooster lays an egg on a roof. Which side does it roll down?","a":["Neither","Left","Right","Both"],"ok":0,"why":"Roosters do not lay eggs."},
+ {"q":"Before a mountain was discovered, was it already there?","a":["No","Only half","Only on maps","Yes"],"ok":3,"why":"Discovery does not create the mountain."},
+ {"q":"How far can you walk into a forest before you start walking out, on a straight crossing?","a":["One step","Forever","Halfway","All the way"],"ok":2,"why":"After the halfway point you are heading out."},
+ {q:'Find your way out. Maze 11 of 11.',type:'maze',map:['#########################','#S#...#...#...........#.#','#.###.#.#.#.###.#####.#.#','#...#...#.....#.#...#...#','###.#####.#####.#.#.###.#','#...#...#.#.....#E#.#...#','#.###.#.###.#######.#.###','#...#.#...#.#.#.....#...#','###.#.###.#.#.#.#.#.###.#','#.#.#...#...#...#.#...#.#','#.#.###.#########.#.###.#','#.#...#...#.......#.#...#','#.###.#.#.###.#####.#.###','#.#...#.#...#...#...#...#','#.#.#####.#.#.#.#######.#','#...#...#.#.#.#.#.....#.#','#.###.#.###.###.#.#.###.#','#.#...#.....#...#.#.....#','#.###.#######.###.#######','#.....#.......#...#.....#','#######.#.###.#.###.###.#','#.#.....#.#...#.#.....#.#','#.#.#####.#####.#####.#.#','#.......#.............#.#','#########################'],why:'Follow the open passages from START to EXIT. Walls block your movement.'},
+ {"q":"You enter a dark room with one match, a candle, and a lamp. What do you light first?","a":["The match","The candle","The lamp","The room"],"ok":0,"why":"The match must be lit before it lights anything else."},
+ {"q":"If you drop a red stone into clear water, what does it become?","a":["Blue","Invisible","A fish","Wet"],"ok":3,"why":"It becomes wet."},
+ {"q":"Which is closer to you right now: your elbow or the Moon?","a":["Equal","Neither","Your elbow","The Moon"],"ok":2,"why":"Your elbow is part of your body."},
+ {"q":"What is always ahead of you in time but cannot be seen directly?","a":["Your shoes","The future","Yesterday","Your shadow"],"ok":1,"why":"The future has not happened yet."},
+ {"q":"What question cannot you truthfully answer yes to while asleep?","a":["Are you awake?","Do you sleep?","Is it dark?","Is this a quiz?"],"ok":0,"why":"If you are asleep, you are not awake."}
+];
+let index=0,lives=3,skips=2,best=0,active=false,step=0,timer=null,run=0,bossCleanup=null,infiniteLives=false,upStreak=0;
+try{best=Math.min(questions.length,Math.max(0,Number(localStorage.getItem('unreasonableQuizBest100'))||0))}catch{}
+function lifeCount(){return infiniteLives?'∞':String(lives)}
+window.addEventListener('keydown',e=>{
+ if(e.repeat||['Shift','Control','Alt','Meta'].includes(e.key))return;
+ if(e.code!=='ArrowUp'){upStreak=0;return}
+ e.preventDefault();
+ upStreak++;
+ if(upStreak===5){upStreak=0;infiniteLives=true;lives=Infinity;hud();$('feedback').textContent='CHEAT ACTIVATED: ∞ lives! Quiz mistakes and Sans hits cannot end your run.'}
+});
+window.addEventListener('blur',()=>{upStreak=0});
+function save(){best=Math.max(best,index);try{localStorage.setItem('unreasonableQuizBest100',String(best))}catch{}}
+function hud(){$('counter').textContent=active?`QUESTION ${index+1} / ${questions.length}`:'100 QUESTIONS. QUESTIONABLE LOGIC.';$('lives').textContent=`${lifeCount()} ${lives===1?'LIFE':'LIVES'}`;$('best').textContent=`BEST: ${best} / ${questions.length}`;$('fill').style.width=`${index/questions.length*100}%`;document.querySelector('.progress').setAttribute('aria-valuenow',index);$('skip').textContent=active&&questions[index]?.type==='boss'?'BOSS: NO SKIPPING':`SKIP (${skips} LEFT)`;$('skip').disabled=skips===0||(active&&questions[index]?.type==='boss')}
+function button(label,fn,parent,cls=''){const b=document.createElement('button');b.textContent=label;b.className=cls;b.onclick=fn;parent.appendChild(b);return b}
+function clearTimer(){clearInterval(timer);timer=null;run++;if(bossCleanup){bossCleanup();bossCleanup=null}$('special').style.display=''}
+function start(fromCheckpoint=false){$('play-games')?.remove();clearTimer();index=fromCheckpoint?questions.length-1:0;lives=infiniteLives?Infinity:3;if(!fromCheckpoint)skips=2;active=true;$('intro').hidden=true;$('start').hidden=true;$('controls').hidden=false;render()}
+function answer(correct){if(!active)return;if(correct){clearTimer();index++;save();if(index===questions.length){end(true);return}render()}else{lives--;hud();if(lives===0){end(false);return}$('feedback').textContent=`Wrong! ${questions[index].why} ${lifeCount()} ${lives===1?'life':'lives'} left.`}}
+function render(){clearTimer();step=0;const q=questions[index];$('feedback').textContent='';$('number').textContent=`THE UNREASONABLE QUIZ / ${String(index+1).padStart(2,'0')}`;$('question').textContent=q.q;$('choices').replaceChildren();$('special').replaceChildren();$('choices').hidden=!q.a;$('special').hidden=!q.type||['question','word'].includes(q.type);
+if(q.type==='question'){$('question').replaceChildren();const b=button(q.q,()=>answer(true),$('question'),'secret');b.setAttribute('aria-label','Click the question')}
+if(q.type==='word'){$('question').replaceChildren(document.createTextNode('Click this word: '));button('this',()=>answer(true),$('question'),'secret');$('question').append('.')}
+if(q.a)q.a.forEach((label,i)=>{const b=button(label,()=>answer(i===q.ok),$('choices'),'choice');if(q.tiny===i)b.style.fontSize='11px'});
+if(q.type==='count'){const count=button('0',()=>{step++;count.textContent=step},$('special'));count.setAttribute('aria-label','Increase counter');button('SUBMIT',()=>answer(step===5),$('special'))}
+if(q.type==='circle'){button('Blue circle',()=>answer(false),$('special'));const b=button('',()=>answer(true),$('special'),'dot');b.setAttribute('aria-label','Blue circle shape')}
+if(q.type==='wait'){let remaining=3;const token=run;const b=button('DO NOT PRESS · 3',()=>{answer(false)},$('special'));timer=setInterval(()=>{if(token!==run||!active)return;remaining--;b.textContent=`DO NOT PRESS · ${remaining}`;if(remaining===0)answer(true)},1000)}
+if(q.type==='boss'){sansBoss();$('number').textContent='CHECKPOINT / SANS · RETRIES START HERE'}
+if(q.type==='maze')maze();
+hud();$('question').focus()}
+function end(won){clearTimer();active=false;save();$('choices').hidden=true;$('special').hidden=true;$('controls').hidden=true;$('start').hidden=false;const atBoss=!won&&questions[index]?.type==='boss';$('play-games')?.remove();
+if(won){
+ const games=button('PLAY GAMES ?',()=>{
+   const home=window.parent.document.getElementById('play-now');
+   if(home){window.frameElement?.closest('dialog')?.close();home.click()}
+   else location.href='../../?play';
+ },$('start').parentElement);
+ games.id='play-games';
+}
+$('start').textContent=won?'PLAY QUIZ AGAIN ?':atBoss?'RETRY SANS · 3 LIVES →':'TRY AGAIN →';$('number').textContent=won?'AGAINST ALL REASON…':'THAT’S YOUR LAST LIFE.';$('question').textContent=won?'You beat the unreasonable.':'Game over. Obviously.';$('intro').hidden=false;$('intro').textContent=won?`All ${questions.length} questions cleared with ${lifeCount()} ${lives===1?'life':'lives'} and ${skips} skips left. Your brain deserves a break.`:`You reached question ${index+1} of ${questions.length}. ${questions[index].why} ${atBoss?'Checkpoint saved! Retry Sans with three lives; your quiz progress is safe.':'Back to question one—now you know what to expect.'}`;$('feedback').textContent='';hud();$('question').focus()}
+function maze(){
+ const host=$('special');host.style.display='block';
+ const map=questions[index].map;
+ let x=1,y=1;const token=run;
+ const help=document.createElement('p');help.textContent='Reach the green E (EXIT) from S (START) using arrow keys, WASD, or the direction buttons. Dark squares are walls; blue is you. Bumping a wall costs no lives.';help.style.cssText='font-size:14px;line-height:1.6';host.append(help);
+ const board=document.createElement('div');board.setAttribute('role','img');board.style.cssText=`display:grid;grid-template-columns:repeat(${map[0].length},1fr);width:100%;max-width:440px;margin:20px auto;border:3px solid #232329;background:#232329;gap:1px`;host.append(board);
+ const tiles=map.map((row,ry)=>Array.from(row,(tile,rx)=>{const cell=document.createElement('div');cell.style.cssText='aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:clamp(7px,1.5vw,12px);font-weight:900;overflow:hidden';board.append(cell);return cell}));
+ function paint(){map.forEach((row,ry)=>Array.from(row,(tile,rx)=>{const cell=tiles[ry][rx],player=rx===x&&ry===y;cell.style.background=player?'#427bbf':tile==='#'?'#232329':tile==='E'?'#72cf90':'#fffdf5';cell.style.color=player?'#fff':'#232329';cell.textContent=player?'●':tile==='E'?'E':tile==='S'?'S':''}));board.setAttribute('aria-label',`Maze. You are at row ${y}, column ${x}. Exit at row ${map.findIndex(row=>row.includes('E'))}, column ${map.find(row=>row.includes('E')).indexOf('E')}.`)}
+ function move(dx,dy){if(!active||token!==run)return;const nx=x+dx,ny=y+dy;if(!map[ny]||map[ny][nx]===undefined||map[ny][nx]==='#'){$('feedback').textContent='A wall. Try another direction.';return}x=nx;y=ny;$('feedback').textContent=`Row ${y}, column ${x}.`;paint();if(map[y][x]==='E')answer(true)}
+ const controls=document.createElement('div');controls.style.cssText='display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:280px;margin:16px auto';host.append(controls);
+ [['↑','Up',0,-1,2],['←','Left',-1,0,1],['↓','Down',0,1,2],['→','Right',1,0,3]].forEach(([label,name,dx,dy,col],i)=>{const b=button(label,()=>move(dx,dy),controls);b.setAttribute('aria-label',`Move ${name}`);b.style.gridColumn=col;b.style.gridRow=i===0?'1':'2'});
+ const onKey=e=>{const dir={ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]}[e.code];if(dir&&token===run&&active){e.preventDefault();move(...dir)}};
+ window.addEventListener('keydown',onKey);bossCleanup=()=>window.removeEventListener('keydown',onKey);paint();
+}
+function sansBoss(){
+ const host=$('special');host.style.display='block';
+ const modes=[['Red','#ff3656','BONES'],['Blue','#48aaff','BLASTERS'],['Purple','#c582ff','WEB'],['Green','#55df8b','SPEARS'],['Yellow','#ffe259','STARS']];
+ let mode=modes[0],cell=4,hp=5,phase='ready',remaining=0,round=0,safe=4,danger=[],hit=false,jump=0,velocity=0,shield=0,incoming=0,shots=[];
+ const info=document.createElement('p');info.textContent='Undertale-style souls in a 3×3 arena. RED: move freely. BLUE: gravity; Up / W or ACTION jumps over bones. PURPLE: slide along strings; Up / Down switches strings. GREEN: stay centered; arrows aim your shield toward the incoming spear. YELLOW: move freely; ACTION / Z shoots upward. Arrows / WASD, grid buttons, and touch work. Other souls dodge eight attacked squares and use FIGHT during openings.';info.style.cssText='font-size:14px;line-height:1.6';host.append(info);
+ const picker=document.createElement('div');picker.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px';host.append(picker);
+ const modeButtons=modes.map(m=>{const b=button(m[0]+' HEART',()=>{if(phase!=='ready')return;mode=m;cell=m[0]==='Blue'?7:4;jump=0;velocity=0;status.textContent=m[0]+' soul selected. See its controls above.';paint()},picker);b.style.cssText=`font-size:12px;padding:9px;background:${m[1]}`;return b});
+ const canvas=document.createElement('canvas');canvas.width=720;canvas.height=550;canvas.style.cssText='width:100%;display:block;background:#000;border:3px solid #232329;touch-action:manipulation';canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Sans battle. Three by three grid; safe square announced below.');host.append(canvas);
+ const status=document.createElement('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite');host.append(status);
+ const moves=document.createElement('div');moves.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:450px;margin:16px auto';host.append(moves);
+ const names=['TOP LEFT','TOP CENTER','TOP RIGHT','MIDDLE LEFT','CENTER','MIDDLE RIGHT','BOTTOM LEFT','BOTTOM CENTER','BOTTOM RIGHT'];
+ const cells=names.map((n,i)=>{const b=button(n,()=>selectCell(i),moves);b.style.cssText='font-size:11px;padding:12px 3px';return b});
+ const action=button('ACTION · JUMP / SHOOT',()=>soulAction(),host);action.style.cssText='margin:0 12px 15px 0;font-size:14px';
+ function soulAction(){if(mode[0]==='Blue'&&jump===0){velocity=4.8}else if(mode[0]==='Yellow'&&phase!=='ready'&&phase!=='fall'&&!hit&&shots.length===0){shots.push({x:238+cell%3*120,y:250+Math.floor(cell/3)*112})}}
+ function selectCell(i){if(mode[0]==='Green'){const row=Math.floor(i/3),col=i%3;if(row===0)shield=0;else if(col===2)shield=1;else if(row===2)shield=2;else if(col===0)shield=3;cell=4}else if(mode[0]==='Blue'){cell=6+i%3;if(i<6)soulAction()}else cell=i;paint()}
+ const strike=button('START FIGHT',()=>{if(phase==='ready'){modeButtons.forEach(b=>b.disabled=true);wave()}else if(phase==='open'&&!hit){hit=true;hp--;if(!hp){answer(true);return}status.textContent=`Hit! Sans: ${hp}/5 health.`;strike.disabled=true;paint()}},host);
+ function wave(){round++;phase='warning';remaining=2.2;hit=false;shots=[];const previous=safe;do{safe=mode[0]==='Blue'?6+Math.floor(Math.random()*3):Math.floor(Math.random()*9)}while(safe===previous);incoming=Math.floor(Math.random()*4);danger=Array.from({length:9},(_,i)=>i).filter(i=>i!==safe);status.textContent=mode[0]==='Green'?`Spear from ${['UP','RIGHT','DOWN','LEFT'][incoming]}! Aim your shield that way.`:`${mode[0]==='Blue'?'BONES':mode[2]} incoming! SAFE: ${names[safe]}.${mode[0]==='Blue'?' Or jump over the bones!':''}${mode[0]==='Yellow'?' Shoot from the center column to hit Sans!':''}`;strike.textContent='DODGE FIRST';strike.disabled=true;paint()}
+ function paint(){const c=canvas.getContext('2d'),p=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)};p(0,0,720,550,'#000');
+ p(330,15,60,12,'#fff');p(320,27,80,43,'#fff');p(330,70,60,12,'#fff');p(332,38,18,16,'#000');p(370,38,18,16,'#000');p(355,52,10,8,'#000');if(phase==='warning'||phase==='fall')p(375,41,8,10,'#39d8ff');p(335,63,50,4,'#000');for(let t=343;t<385;t+=10)p(t,62,3,10,'#000');p(310,82,100,40,'#377dcd');p(345,82,30,37,'#fff');p(356,85,7,32,'#171717');p(319,122,33,15,'#eee');p(368,122,33,15,'#eee');
+ c.font='14px monospace';c.textAlign='left';c.fillStyle='#fff';c.fillText(phase==='open'?'* your turn.':phase==='ready'?'* pick your soul.':'* one safe square.',18,35);p(260,146,200,8,'#444');p(260,146,200*hp/5,8,mode[1]);c.textAlign='center';c.fillStyle='#fff';c.fillText(`SANS ${hp}/5 | ${mode[0].toUpperCase()} HEART`,360,177);
+ for(let i=0;i<9;i++){const x=180+i%3*120,y=195+Math.floor(i/3)*112,threat=mode[0]!=='Green'&&danger.includes(i)&&(phase==='warning'||phase==='fall');p(x,y,116,108,threat?'#451b29':'#101419');c.strokeStyle=threat?'#ff5b6b':phase==='warning'&&i===safe?'#6dff9f':'#fff';c.lineWidth=2;c.strokeRect(x,y,116,108);
+ if(phase==='warning'){c.fillStyle=threat?'#ff9da6':'#6dff9f';c.font='bold 12px monospace';c.fillText(threat?mode[2]:'SAFE',x+58,y+23)}
+ if(phase==='fall'&&threat){c.fillStyle=mode[1];c.strokeStyle=mode[1];c.lineWidth=3;
+ if(mode[2]==='BONES'||mode[0]==='Blue'){for(let j=0;j<3;j++){const bx=x+22+j*32;p(bx,y+28,6,50,'#fff');p(bx-4,y+24,14,8,'#fff');p(bx-4,y+76,14,8,'#fff')}}
+ else if(mode[2]==='BLASTERS'){p(x+8,y+37,100,36,'#56dfff');p(x+8,y+49,100,12,'#fff');p(x+5,y+32,20,45,'#fff');p(x+9,y+38,6,9,'#000')}
+ else if(mode[2]==='WEB'){for(let j=0;j<4;j++){c.beginPath();c.moveTo(x+8,y+18+j*23);c.lineTo(x+108,y+88-j*20);c.stroke()}}
+ else if(mode[2]==='SPEARS'){for(let j=0;j<3;j++){const sy=y+25+j*28;p(x+12,sy,70,4,mode[1]);c.beginPath();c.moveTo(x+104,sy+2);c.lineTo(x+79,sy-9);c.lineTo(x+79,sy+13);c.closePath();c.fill()}}
+ else{for(let j=0;j<5;j++){const sx=x+22+j%3*34,sy=y+32+Math.floor(j/3)*42;c.beginPath();for(let k=0;k<10;k++){const a=k*Math.PI/5,r=k%2?6:14;c.lineTo(sx+Math.cos(a)*r,sy+Math.sin(a)*r)}c.closePath();c.fill()}}
+ }cells[i].setAttribute('aria-pressed',String(i===cell));cells[i].style.background=i===cell?mode[1]:'#ece8df'}
+ const x=238+cell%3*120,y=250+Math.floor(cell/3)*112-jump*85;c.save();if(mode[0]==='Yellow'){c.translate(x,y);c.rotate(Math.PI);c.translate(-x,-y)}c.fillStyle=mode[1];c.beginPath();c.moveTo(x,y-3);c.bezierCurveTo(x-24,y-28,x-35,y+4,x,y+26);c.bezierCurveTo(x+35,y+4,x+24,y-28,x,y-3);c.fill();c.restore();if(mode[0]==='Purple'){c.strokeStyle=mode[1];c.lineWidth=2;for(let r=0;r<3;r++){c.beginPath();c.moveTo(180,260+r*112);c.lineTo(536,260+r*112);c.stroke()}}
+ if(mode[0]==='Green'){const offsets=[[0,-33],[33,0],[0,33],[-33,0]],o=offsets[shield];p(x+o[0]-(shield%2?3:24),y+o[1]-(shield%2?24:3),shield%2?6:48,shield%2?48:6,'#63baff');if(phase==='warning'||phase==='fall'){const a=offsets[incoming];c.strokeStyle='#55df8b';c.lineWidth=7;c.beginPath();c.moveTo(x+a[0]*3,y+a[1]*3);c.lineTo(x+a[0]*1.6,y+a[1]*1.6);c.stroke();c.fillStyle='#fff';c.font='bold 15px monospace';c.fillText('BLOCK '+['UP','RIGHT','DOWN','LEFT'][incoming],360,187)}}
+ for(const shot of shots)p(shot.x-3,shot.y,6,18,'#ffe259');action.disabled=mode[0]!=='Blue'&&mode[0]!=='Yellow';
+ modeButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(mode===modes[i])))}
+ const token=run;timer=setInterval(()=>{if(token!==run||!active||document.hidden)return;
+ if(mode[0]==='Blue'){velocity-=9*.05;jump=Math.max(0,jump+velocity*.05);if(jump===0)velocity=0}
+ for(const shot of shots)shot.y-=18;
+ const contact=shots.find(s=>s.y<145&&Math.abs(s.x-360)<65);
+ if(contact&&!hit){hit=true;hp--;shots=[];status.textContent=`Shot landed! Sans: ${hp}/5.`;strike.disabled=true;if(!hp){answer(true);return}}shots=shots.filter(s=>s.y>0);
+ if(phase==='ready'){paint();return}remaining-=.05;
+ if(remaining<=0){if(phase==='warning'){phase='fall';remaining=.65;
+ const hurt=mode[0]==='Green'?shield!==incoming:mode[0]==='Blue'?danger.includes(cell)&&jump<.4:danger.includes(cell);
+ if(hurt){answer(false);if(!active)return;status.textContent=`Hit! ${lifeCount()} lives left.`}else if(mode[0]==='Green')status.textContent='Blocked!';
+ }else if(phase==='fall'){phase='open';remaining=2.5;status.textContent=mode[0]==='Yellow'?'Your turn! Shoot from the center column or FIGHT.':'Sans is resting. Your turn: FIGHT!';strike.textContent='FIGHT!';strike.disabled=hit}else wave()}paint()},50);
+ const onPointer=e=>{const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*720/r.width,y=(e.clientY-r.top)*550/r.height,col=Math.floor((x-180)/120),row=Math.floor((y-195)/112);if(col>=0&&col<3&&row>=0&&row<3){selectCell(row*3+col)}};canvas.addEventListener('pointerdown',onPointer);
+ const onKey=e=>{if(token!==run||!active)return;const dirs={ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0],ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1]};if(e.code==='KeyZ'){e.preventDefault();if(!e.repeat)soulAction()}else if(e.code==='Space'){if(e.target.tagName==='BUTTON')return;e.preventDefault();if(!e.repeat){if(phase==='ready'||phase==='open'){if(!strike.disabled)strike.click()}else soulAction()}}else if(dirs[e.code]){e.preventDefault();const [dx,dy]=dirs[e.code];if(mode[0]==='Green'){shield=dy<0?0:dx>0?1:dy>0?2:3;paint()}else if(mode[0]==='Blue'){if(dy<0)soulAction();cell=6+Math.max(0,Math.min(2,cell%3+dx));paint()}else selectCell(Math.max(0,Math.min(2,Math.floor(cell/3)+dy))*3+Math.max(0,Math.min(2,cell%3+dx)))}};
+ window.addEventListener('keydown',onKey);bossCleanup=()=>{window.removeEventListener('keydown',onKey);canvas.removeEventListener('pointerdown',onPointer)};status.textContent='Red heart: bone storm. Pick a heart, then start.';paint();
+}
+$('start').onclick=()=>start(!active&&lives===0&&questions[index]?.type==='boss');$('restart').onclick=()=>start();$('skip').onclick=()=>{if(active&&skips>0&&questions[index].type!=='boss'){skips--;answer(true)}};hud();
+</script><script>window.arcadeMusicPlaying=()=>active;window.arcadeMusicSoundMuted=()=>false;window.arcadeMusicBoss=()=>active&&questions[index]?.type==='boss';</script><script src="arcade-music.js" data-theme="quiz"></script></body></html>
+
+
+
+
+
+
+
+
+
+
+

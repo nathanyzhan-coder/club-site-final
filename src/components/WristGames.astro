@@ -1,0 +1,188 @@
+﻿---
+const games = [
+  ['Crazy Drive', 'claw/game1.html'],
+  ['Lab Bros', 'claw/game2.html'],
+  ['Space Survival', 'claw/game3.html'],
+  ['Dungeon Escape', 'claw/game4.html'],
+  ['The Unreasonable Quiz', 'claw/game5.html'],
+];
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+<details class="arcade" hidden>
+  <summary>Games</summary>
+  <div class="choices">
+    {games.map(([name, path]) => (
+      <button type="button" data-src={base + '/games/' + path}>{name}</button>
+    ))}
+  </div>
+  <dialog aria-label="Club arcade">
+    <form method="dialog">
+      <button>Back to games</button>
+      <button type="button" popovertarget="game-help" disabled>How to play</button>
+      <details class="size">
+        <summary>Game size</summary>
+        <div class="hologram-sliders">
+          {['width', 'height'].map(axis => (
+            <label>
+              {axis === 'width' ? 'Width' : 'Height'}
+              <output for={'game-' + axis}>85%</output>
+              <input id={'game-' + axis} type="range" min="50" max="100" step="5"
+                value="85" data-css-property={'--game-' + axis} />
+            </label>
+          ))}
+        </div>
+      </details>
+    </form>
+    <section id="game-help" popover aria-labelledby="help-title">
+      <button type="button" popovertarget="game-help" popovertargetaction="hide" autofocus>Close</button>
+      <h2 id="help-title">How to play</h2>
+      <div class="instructions"></div>
+    </section>
+    <div class="screen"><iframe title="Club arcade game"></iframe></div>
+  </dialog>
+</details>
+
+<script>
+  const menu = document.querySelector<HTMLDetailsElement>('.arcade')!;
+  const player = menu.querySelector('dialog')!;
+  const frame = player.querySelector('iframe')!;
+  const help = player.querySelector<HTMLElement>('#game-help')!;
+  const helpButton = player.querySelector<HTMLButtonElement>('form [popovertarget]')!;
+  help.addEventListener('toggle', () => {
+    if (help.matches(':popover-open')) player.querySelector('details')!.open = false;
+    else if (player.open) frame.focus();
+  });
+  const screen = player.querySelector<HTMLElement>('.screen')!;
+  // Fill both axes of the available panel without cropping the controls.
+  function fitGame() {
+    const body = frame.contentDocument?.body;
+    if (!body || !player.open || !screen.clientWidth) return;
+    const height = Math.ceil(body.getBoundingClientRect().height);
+    if (!height) return;
+    frame.style.height = height + 'px';
+    const x = screen.clientWidth / frame.offsetWidth;
+    const y = screen.clientHeight / height;
+    frame.style.transform = `translate(-50%, -50%) scale(${x}, ${y})`;
+  }
+  window.addEventListener('resize', fitGame);
+  const resize = new ResizeObserver(fitGame);
+  frame.addEventListener('load', () => {
+    const doc = frame.contentDocument;
+    if (!player.open || !doc?.querySelector('main')) return;
+    const instructions = doc.querySelector<HTMLElement>('main > .help:not(#unlocks)');
+    if (instructions) {
+      help.querySelector('.instructions')!.replaceChildren(...instructions.childNodes);
+      instructions.remove();
+      helpButton.disabled = false;
+    }
+    const layout = doc.createElement('style');
+    layout.textContent = `
+      html { overflow: hidden; }
+      body { display: flow-root; padding: 0; min-height: 0; }
+      body main { width: 100%; max-width: none; padding: 0; }
+      main > header:not(:has(#timer)), main > .exit-button { display: none; }
+      main > .arena, main > .help, main > .touch { margin: 3px 0; }
+      main > .help { line-height: 1.2; font-size: 17px; }
+      main .bar, main #notice, main #ability-help, main .stats { font-size: 19px; }
+      main button, main .overlay p, main #overlay p { font-size: 18px; }
+      main:has(.track) {
+        display: grid;
+        grid-template-columns: 1fr 440px;
+        align-items: center;
+        column-gap: 12px;
+      }
+      main:has(.track) > * { grid-column: 2; }
+      main > .track.track { grid-column: 1; grid-row: 1 / span 10; }
+      .track canvas { max-height: none; }
+    `;
+    doc.head.append(layout);
+    resize.observe(screen);
+    resize.observe(doc.body);
+    fitGame();
+  });
+  for (const button of menu.querySelectorAll<HTMLButtonElement>('button[data-src]')) {
+    button.addEventListener('click', () => {
+      frame.src = button.dataset.src!;
+      helpButton.disabled = true;
+      frame.title = button.textContent!.trim();
+      frame.style.width = button.dataset.src!.endsWith('/game1.html') ? '900px' : '1040px';
+      frame.style.height = '960px';
+      player.show();
+      frame.focus();
+    });
+  }
+  player.addEventListener('close', () => {
+    if (player.open) return;
+    help.hidePopover();
+    resize.disconnect();
+    frame.removeAttribute('src');
+  });
+  menu.addEventListener('toggle', () => {
+    if (!menu.open) player.close();
+  });
+</script>
+
+<style>
+  .arcade, dialog { font-size: 1.125rem; }
+  summary { cursor: pointer; color: #8dfcff; font-weight: bold; padding: .5rem 0; }
+  .choices { display: grid; gap: .4rem; }
+  button {
+    font: inherit;
+    background: #10374c;
+    border: 1px solid #57bbcf;
+    border-radius: .4rem;
+    color: #e1fdff;
+    padding: .6rem;
+    cursor: pointer;
+  }
+  button:hover, button:focus-visible { background: #205e73; }
+  .arcade:has(dialog[open]) { height: 100%; }
+  .arcade:has(dialog[open]) > :is(summary, .choices) { display: none; }
+  dialog {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    width: auto;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  form { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem; padding: .25rem; }
+  #game-help {
+    box-sizing: border-box;
+    width: min(34rem, 90vw);
+    max-height: 80dvh;
+    overflow: auto;
+    padding: 1rem;
+    border: 1px solid #8dfcff;
+    border-radius: .8rem;
+    background: #092739;
+    color: #e1fdff;
+    line-height: 1.55;
+    pointer-events: auto;
+  }
+  #game-help::backdrop { background: #020918aa; }
+  #game-help button { float: right; }
+  #game-help h2 { margin: 0 0 1rem; color: #8dfcff; font-size: 1.35rem; }
+  .size summary { padding: .25rem; }
+  .hologram-sliders {
+    position: absolute;
+    z-index: 1;
+    right: 0;
+    width: min(18rem, 100%);
+    box-sizing: border-box;
+    padding: .8rem;
+    background: #092739;
+    color: #e1fdff;
+    border: 1px solid #8dfcff;
+    border-radius: .5rem;
+  }
+  output { float: right; }
+  input { display: block; width: 100%; accent-color: #8dfcff; margin: .5rem 0; }
+  form button { padding: .25rem .6rem; }
+  .screen { position: relative; overflow: hidden; }
+  iframe { position: absolute; top: 50%; left: 50%; border: 0; }
+</style>
+

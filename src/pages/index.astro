@@ -1,19 +1,22 @@
 ---
+import { suits, cosmetics } from '../lib/crew';
+import WristGames from '../components/WristGames.astro';
+import LoungeTV from '../components/LoungeTV.astro';
 import RoomCard from '../components/RoomCard.astro';
 
 const roomCards = [
-  { id: 'bridge', name: 'Bridge', purpose: 'The ship’s starting room and main junction.', help: 'Follow the hall south to the other rooms, or head west to the bedroom.' },
+  { id: 'bridge', name: 'Bridge', purpose: 'The ship’s starting room between the bedroom and communications.', help: 'Follow the hall south to the other rooms, or head west to the bedroom.' },
   { id: 'bedroom', name: 'Bedroom', purpose: 'Rest in a named sleep pod or sit in an armchair.', help: 'Face a pod or chair and press E. Press E again to wake up or stand.' },
-  { id: 'living', name: 'Living room', purpose: 'A lounge on the west side of the upper deck.', help: 'Press E while facing a couch to sit, or face the coffee table to toggle its display.' },
-  { id: 'kitchen', name: 'Kitchen', purpose: 'Cook meals on the east side of the upper deck.', help: 'Choose a recipe below and open the fridge with E. Click each ingredient to pick it up.' },
-  { id: 'engineering', name: 'Engineering', purpose: 'The machinery room on the west side of the lower deck.', help: 'Reach it from the lower hall or via the passage south of the living room.' },
-  { id: 'medbay', name: 'Medbay', purpose: 'The medical room on the east side of the lower deck.', help: 'Reach it from the lower hall or via the passage south of the kitchen.' },
-  { id: 'gravity', name: 'Zero-gravity room', purpose: 'A tall room for floating, through the south airlock.', help: 'Open the airlock with E. Press W to push forward, or click a nearby wall to push away. Float to the far end and press E at the deck hatch to reach Deck 2.' },
-  { id: 'hydroponics', name: 'Hydroponics', purpose: 'The growing room at the west end of Deck 2.', help: 'Follow the west branch from the science lab.' },
-  { id: 'science-lab', name: 'Science lab', purpose: 'The lab at the center of the T on Deck 2.', help: 'Go north from the cargo bay.' },
-  { id: 'observatory', name: 'Observatory', purpose: 'The viewing room at the east end of Deck 2.', help: 'Follow the east branch from the science lab.' },
-  { id: 'cargo-bay', name: 'Cargo bay', purpose: 'The storage room along the center corridor on Deck 2.', help: 'Take the center corridor north from the crew lounge.' },
-  { id: 'crew-lounge', name: 'Crew lounge', purpose: 'The gathering room just past the Deck 2 hatch.', help: 'The hatch at the south end returns to the zero-gravity room.' },
+  { id: 'living', name: 'Living room', purpose: 'A lounge on the west side of Deck 1.', help: 'Face the wall TV and press E to watch. Press E at the coffee table to play, or open TV on your wrist.' },
+  { id: 'kitchen', name: 'Kitchen', purpose: 'Cook meals on the east side of Deck 1.', help: 'Choose a recipe below and open the fridge with E. Click each ingredient to pick it up.' },
+  { id: 'communications', name: 'Communications', purpose: 'A radio desk for contacting the crew.', help: 'Go east from the bridge. Face the radio desk and press E to open multiplayer or crew chat.' },
+  { id: 'storage', name: 'Storage', purpose: 'Cargo racks and supply cases on Deck 1.', help: 'Go south from the living room or take the west hall opposite medbay.' },
+  { id: 'medbay', name: 'Medbay', purpose: 'Four examination beds on the east side of Deck 1.', help: 'Reach it from the lower hall or via the passage south of the kitchen.' },
+  { id: 'gravity', name: 'Zero gravity · Both decks', purpose: 'One tall chamber connects both decks. The two airlocks are stacked on the north wall.', help: 'Press E to open the airlock. In zero gravity, push with W or use Space to rise and C to descend. Float through the lower door for Deck 1 or the upper door for Deck 2.' },
+  { id: 'port-turret', name: 'Port turret', purpose: 'Clear asteroids from the left side of the ship.', help: 'Go west from the pilot room. Press E at the seat, then click or tap asteroids to fire.' },
+  { id: 'pilot', name: 'Pilot room', purpose: 'Steer the ship from the forward dashboard.', help: 'Go north past the reactor. Press E at the chair, then use A/D to steer and W/S to adjust thrust.' },
+  { id: 'starboard-turret', name: 'Starboard turret', purpose: 'Clear asteroids from the right side of the ship.', help: 'Go east from the pilot room. Press E at the seat. Aim with the arrows and fire with Space, or tap a target.' },
+  { id: 'plasma-core', name: 'Core reactor', purpose: 'A circular plasma chamber with blue intake and orange return pipes.', help: 'Walk around either side of the core to reach the pilot room.' },
 ];
 ---
 
@@ -24,6 +27,7 @@ const roomCards = [
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="space_X culb drifting through a star field." />
     <title>space_X culb</title>
+    <script is:inline src={import.meta.env.BASE_URL.replace(/\/$/, '') + '/games/claw/dungeon-map.js'}></script>
   </head>
   <body>
     <main>
@@ -38,19 +42,50 @@ const roomCards = [
           <button class="airlock" type="button" aria-haspopup="dialog"><span>Airlock</span></button>
         </div>
       </figure>
+      <button id="play-now" type="button" aria-haspopup="dialog">? Play now</button>
       <dialog aria-labelledby="interior-title">
         <div class="interior">
           <h2 id="interior-title">Inside space_X culb</h2>
           <button class="gravity-airlock" type="button" hidden>Open zero-gravity airlock</button>
-          <button class="deck-transfer" type="button" hidden></button>
+
           <button class="furniture-action" type="button" hidden></button>
           <p class="furniture-feedback" role="status"></p>
           <span class="aim-reticle" aria-hidden="true"></span>
           <canvas class="cockpit" width="640" height="360" role="img" aria-label="First-person view of the ship rooms and corridors"></canvas>
           <div class="held-knife" aria-hidden="true" hidden><span></span></div>
+          <section class="flight-panel" tabindex="-1" aria-label="Flight station" hidden>
+            <canvas width="960" height="540" aria-label="Space view and instruments"></canvas>
+            <div class="flight-controls">
+              <span class="gun-help">Click or tap asteroids · Arrows to aim · Space to fire</span>
+              <div class="helm-controls">
+                <button data-flight="a">Left · A</button><button data-flight="d">Right · D</button>
+                <button data-flight="w">Thrust + W</button><button data-flight="s">Thrust − S</button>
+              </div>
+              <button data-leave>Leave seat (E)</button>
+            </div>
+          </section>
           <div class="sleep-view" hidden>
-            <p class="sleep-pod-name"></p>
-            <p>Sleeping</p>
+            <section class="locker" aria-label="Suit locker">
+              <div>
+                <p class="sleep-pod-name"></p>
+                <canvas width="160" height="280" class="crew-preview" role="img" aria-label="Suit preview"></canvas>
+              </div>
+              <div>
+                <small>Sleeping</small>
+                <h3>Suit locker</h3>
+                <p>Suit color</p>
+                <div class="swatches">
+                  {suits.map(([name, color], index) => (
+                    <button type="button" data-suit={index} style={`background:${color}`} aria-label={name} title={name}></button>
+                  ))}
+                </div>
+                <p>Helmet</p>
+                <div class="hat-options">
+                  {cosmetics.map((name, index) => <button type="button" data-cosmetic={index}>{name}</button>)}
+                </div>
+                <button type="button" class="wake">Wake up (E)</button>
+              </div>
+            </section>
             <div class="dream-scene" aria-hidden="true">
               <div class="dream-stars">
                 {Array.from({ length: 86 }, (_, index) => (
@@ -72,6 +107,9 @@ const roomCards = [
                 <time id="wrist-time"></time>
               </div>
               <p class="room-name" role="status">Bridge</p>
+              <button type="button" id="lounge-size" hidden aria-pressed="false">Expand to 85%</button>
+              <button type="button" id="tv-open" hidden>TV · 4 players</button>
+              <WristGames />
               <div class="cook-panel" hidden>
                 <p class="cook-objective" role="status"></p>
                 <p class="cook-progress" role="status"></p>
@@ -109,13 +147,18 @@ const roomCards = [
                 <p><kbd>W</kbd> <kbd>S</kbd> Forward and back</p>
                 <p><kbd>A</kbd> <kbd>D</kbd> Move left and right</p>
                 <p><kbd>←</kbd> <kbd>→</kbd> Turn</p>
+                <p><kbd>&uarr;</kbd> <kbd>&darr;</kbd> Look up/down</p>
               </div>
               <div class="gravity-guide" hidden>
-                <p><kbd>W</kbd> <kbd>S</kbd> Push forward and back</p>
+                <p><kbd>W</kbd> <kbd>S</kbd> Push where you look or reverse</p>
                 <p><kbd>A</kbd> <kbd>D</kbd> Push left and right</p>
                 <p><kbd>←</kbd> <kbd>→</kbd> Turn</p>
+                <p><kbd>&uarr;</kbd> <kbd>&darr;</kbd> Look up/down</p>
                 <p>Click a nearby wall to push off it.</p>
-                <p>Float to the far hatch and press <kbd>E</kbd> for Deck 2.</p>
+                <p><kbd>Space</kbd> Rise · <kbd>C</kbd> Descend</p>
+                <p>North wall · Deck 1 below, Deck 2 above.</p>
+                <button type="button" data-move="rise">Rise</button>
+                <button type="button" data-move="descend">Descend</button>
               </div>
               <details class="multiplayer">
                 <summary>Multiplayer · 10 players</summary>
@@ -130,6 +173,8 @@ const roomCards = [
                   </div>
                   <label for="local-code">Your room code</label>
                   <input id="local-code" readonly hidden />
+                  <button type="button" data-race hidden>Crazy Drive</button>
+                  <button type="button" data-watch-tv>Watch TV</button>
                 </form>
                 <form class="ship-chat" hidden>
                   <div class="chat-log" role="log" aria-label="Room chat"></div>
@@ -177,16 +222,40 @@ const roomCards = [
           </form>
         </div>
       </dialog>
+      <LoungeTV />
+      <dialog id="watch-tv" aria-label="Watch lounge television">
+        <header><strong>Solar system</strong><form method="dialog"><button>Stop watching</button></form></header>
+      </dialog>
+      <dialog id="race" aria-label="Lobby games">
+        <header><strong id="lobby-title">Lobby games</strong>
+          <select id="lobby-mode" aria-label="Choose lobby game">
+            <option value="1">Crazy Drive</option>
+            <option value="2">Lab Bros</option>
+            <option value="4">Dungeon Escape</option>
+          </select>
+          <button id="race-start">Start game</button>
+          <form method="dialog"><button>Leave game</button></form>
+        </header>
+        <p role="status"></p>
+        <div class="road"></div>
+        <footer>WASD or arrows to move · E or controller A for ability</footer>
+      </dialog>
     </main>
   </body>
 </html>
 
 <script>
+  import { crewSprite, validLook, suits, cosmetics, type Look } from '../lib/crew';
+  import { drawSkyColumn } from '../lib/skybox';
+  import { createFlightDeck } from '../lib/flight-deck';
   import Peer, { type DataConnection } from 'peerjs';
+  import { setupRace } from '../lib/lobby-race';
+  import { setupWatch, television } from '../lib/television';
   import fixtureProfiles from '../lib/fixture-profiles.json';
   import { loadShipModelRenderer, type ShipModel } from '../lib/ship-model-renderer';
   const airlock = document.querySelector<HTMLButtonElement>('.airlock');
   const interior = document.querySelector('dialog');
+  const flight = createFlightDeck(document.querySelector<HTMLElement>('.flight-panel')!, leaveStation);
   const canvas = document.querySelector<HTMLCanvasElement>('.cockpit');
   const context = canvas?.getContext('2d');
   const wristMap = document.querySelector<HTMLCanvasElement>('.wrist-map');
@@ -249,6 +318,7 @@ const roomCards = [
     const focusWasInside = hologram.contains(document.activeElement) || suitArm.contains(document.activeElement);
     const restoreHadFocus = document.activeElement === hologramRestore;
     hologram.hidden = !hologram.hidden;
+    if (hologram.hidden) arcade.open = false;
     hologramToggle.setAttribute('aria-pressed', String(!hologram.hidden));
     suitArm.toggleAttribute('data-lowered', hologram.hidden);
     suitArm.inert = hologram.hidden;
@@ -262,9 +332,32 @@ const roomCards = [
   }
   hologramToggle?.addEventListener('click', toggleHologram);
   hologramRestore?.addEventListener('click', toggleHologram);
+  const arcade = document.querySelector<HTMLDetailsElement>('.arcade')!;
+  const loungeSize = document.querySelector<HTMLButtonElement>('#lounge-size')!;
+  const tvOpen = document.querySelector<HTMLButtonElement>('#tv-open')!;
+  const tv = document.querySelector<HTMLDialogElement>('#lounge-tv')!;
+  function watchTV() {
+    if (arcade.hidden || tv.open) return;
+    releaseKeys();
+    tv.showModal();
+  }
+  tvOpen.addEventListener('click', watchTV);
+  setupWatch(releaseKeys);
+  function setLoungeSize(expanded: boolean) {
+    loungeSize.setAttribute('aria-pressed', String(expanded));
+    loungeSize.textContent = expanded ? 'Restore wrist size' : 'Expand to 85%';
+  }
+  loungeSize.addEventListener('click', () => {
+    setLoungeSize(loungeSize.getAttribute('aria-pressed') !== 'true');
+  });
+  arcade.addEventListener('toggle', () => {
+    if (!arcade.open) return;
+    releaseKeys();
+    if (hologram) hologram.scrollTop = 0;
+  });
   const roomName = document.querySelector('.room-name');
   const gravityAirlock = document.querySelector<HTMLButtonElement>('.gravity-airlock');
-  const deckTransferButton = document.querySelector<HTMLButtonElement>('.deck-transfer');
+
   const gravityGuide = document.querySelector<HTMLElement>('.gravity-guide');
   const walkingGuide = document.querySelector<HTMLElement>('.walking-guide');
   const furnitureButton = document.querySelector<HTMLButtonElement>('.furniture-action');
@@ -370,11 +463,12 @@ const roomCards = [
   const reticle = document.querySelector('.aim-reticle');
   const plantTube = { height: 0.54, color: '#42665b', top: '#a7e0d5', action: '', undo: '' };
   const furniture: Record<string, { height: number; color: string; top: string; action: string; undo: string }> = {
+    R: { height: 1.07, color: '#204458', top: '#71dbc5', action: 'Open communications', undo: '' },
     S: { height: 0.38, color: '#85455c', top: '#cb8095', action: 'Sit on couch', undo: 'Stand up' },
     U: { height: 0.39, color: '#68517e', top: '#bda2d0', action: 'Sit in armchair', undo: 'Stand up' },
     B: { height: 0.42, color: '#653047', top: '#bb8290', action: 'Sleep in pod', undo: 'Wake up' },
     P: plantTube,
-    T: { height: 0.27, color: '#263d4b', top: '#63808a', action: 'Turn on table display', undo: 'Turn off table display' },
+    T: { height: 0.27, color: '#263d4b', top: '#63808a', action: 'Play TV · 4 players', undo: 'Turn off table display' },
     C: { height: 0.55, color: '#2d7169', top: '#a9c9bf', action: 'Open counter drawer', undo: 'Close counter drawer' },
     I: { height: 0.46, color: '#526979', top: '#b9d3db', action: 'Turn on island lights', undo: 'Turn off island lights' },
     F: { height: 1.04, color: '#a2b9c4', top: '#c7dbe1', action: 'Open fridge', undo: 'Close fridge' },
@@ -388,9 +482,9 @@ const roomCards = [
   let feedbackTimer: number | undefined;
   const firstDeck = [
     '#BBBBBBB#################',
-    '#PrrrrrrP#bbbbb##########',
-    '#Urrrrrrr.bbbbb##########',
-    '#PrrrrrrP#bbbbb##########',
+    '#PrrrrrrP#bbbbb##cccccc##',
+    '#Urrrrrrr.bbbbb..cccccc##',
+    '#PrrrrrrP#bbbbb##cccccc##',
     '#BBBBBBB####.############',
     '##SSllll####.####kkkkkF##',
     '##llllll.........kkkkkC##',
@@ -414,41 +508,47 @@ const roomCards = [
   const secondDeck = [
     '#########################',
     '###hhhhh##sssss##vvvvv###',
+    '###hhhhh##sssss##vvvvv###',
     '###hhhhh..sssss..vvvvv###',
     '###hhhhh##sssss##vvvvv###',
+    '###hhhhh##sssss##vvvvv###',
+    '############.############',
     '############.############',
     '##########ggggg##########',
     '##########ggggg##########',
     '##########ggggg##########',
+    '##########ggggg##########',
+    '##########ggggg##########',
     '############.############',
-    '##########fffff##########',
-    '##########fffff##########',
-    '##########fffff##########',
-    '############.############',
-    '#########################',
+    '############D############',
+    // The upstairs map and sight lines use the same room footprint. Physics
+    // and network positions always use the original chamber coordinates.
+    ...firstDeck.slice(firstDeck.findIndex(row => row.includes('z'))),
   ];
+  const upperGravityStart = secondDeckStart + secondDeck.findIndex(row => row.includes('z'));
+  const stationWindows = [3, 10, 17];
   const deck = [...firstDeck, ...secondDeck];
-  const gravityHatch = { x: 12.5, y: 19.1 };
-  const upperHatch = { x: 12.5, y: secondDeckStart + 12.48 };
-  function isDeckHatchWall(column: number, row: number) {
-    return column === Math.floor(gravityHatch.x) && (row === firstDeck.length - 1 || row === deck.length - 1);
-  }
+  const gravityHeight = 3;
+  const hatchBase = gravityHeight - 1.15;
   const rooms: Record<string, { name: string; floor: string }> = {
     b: { name: 'Bridge', floor: '#4c6d90' },
     r: { name: 'Bedroom', floor: '#6d588c' },
     l: { name: 'Living room', floor: '#765665' },
     k: { name: 'Kitchen', floor: '#3e7972' },
-    e: { name: 'Engineering', floor: '#796447' },
+    c: { name: 'Communications', floor: '#86b855' },
+    e: { name: 'Storage', floor: '#d88243' },
     m: { name: 'Medbay', floor: '#497868' },
     z: { name: 'Zero-gravity room', floor: '#534e94' },
-    h: { name: 'Hydroponics', floor: '#3f7856' },
-    s: { name: 'Science lab', floor: '#3d7987' },
-    v: { name: 'Observatory', floor: '#4d6190' },
-    g: { name: 'Cargo bay', floor: '#887049' },
-    f: { name: 'Crew lounge', floor: '#82556b' },
+    h: { name: 'Port asteroid turret', floor: '#91623e' },
+    s: { name: 'Pilot room', floor: '#446f93' },
+    v: { name: 'Starboard asteroid turret', floor: '#91623e' },
+    g: { name: 'Core reactor', floor: '#1b939e' },
+
   };
   const doorRow = deck.findIndex((row) => row.includes('D'));
   const doorColumn = deck[doorRow].indexOf('D');
+  const roomOffset = upperGravityStart - (doorRow + 1);
+  const airlockX = doorColumn + 0.5;
   const podNames = [
     'Aurora', 'Comet', 'Nova', 'Orion', 'Vega', 'Luna', 'Atlas',
     'Sol', 'Lyra', 'Titan', 'Cosmo', 'Sirius', 'Astra', 'Celeste',
@@ -481,16 +581,17 @@ const roomCards = [
     { name: 'Bedroom', x: 5, y: 2.5 },
     { name: 'Living room', x: 5, y: 6.5 },
     { name: 'Kitchen', x: 20, y: 6.5 },
-    { name: 'Engineering', x: 5, y: 13.5 },
+    { name: 'Comms', x: 20, y: 2.5 },
+    { name: 'Storage', x: 5, y: 13.5 },
     { name: 'Medbay', x: 20, y: 13.5 },
     { name: 'Zero-G', x: 12.5, y: 18 },
   ];
   const secondDeckLabels = [
-    { name: 'Hydroponics', x: 5.5, y: 2.5 },
-    { name: 'Science lab', x: 12.5, y: 2.5 },
-    { name: 'Observatory', x: 19.5, y: 2.5 },
-    { name: 'Cargo bay', x: 12.5, y: 6.5 },
-    { name: 'Crew lounge', x: 12.5, y: 10.5 },
+    { name: 'Port gun', x: 5.5, y: 3.5 },
+    { name: 'Pilot', x: 12.5, y: 3.5 },
+    { name: 'Stbd gun', x: 19.5, y: 3.5 },
+    { name: 'Core', x: 12.5, y: 10.5 },
+    { name: 'Zero G', x: 12.5, y: 17 },
   ];
   if (wristMap) {
     wristMap.width = deck[0].length * mapScale;
@@ -499,9 +600,36 @@ const roomCards = [
   let x = 12.5;
   let y = 3.35;
   let heading = -Math.PI / 2;
-  let doorOpen = false;
+  let lookOffset = 0;
+  // Both decks share one actuator. Negative opens the corridor ends,
+  // positive opens the zero-G ends. Only the chamber positions differ.
+  // Passing through zero physically seals both doors before switching sides.
+  let airlockTravel = 0;
+  let airlockTarget = 0;
+  const doorGap = (side: number) => Math.max(0, side * airlockTravel);
+  function chamberCenterAt(py: number) {
+    return (py >= secondDeckStart ? upperGravityStart : doorRow + 1) - 0.5;
+  }
+
+  function airlockModels(chamberCenter: number, z = 0): ShipModel[] {
+    const parts: ShipModel[] = [];
+    for (const side of [-1, 1]) {
+      const y = chamberCenter + side * 0.5;
+      const gap = doorGap(side);
+      parts.push({ id: 'frame' + z + ':' + side, z, mesh: 'Airlock frame', x: airlockX, y });
+      if (gap >= 1) continue;
+      for (const leaf of [-1, 1]) {
+        parts.push({ id: 'panel' + z + ':' + side + ':' + leaf, z, mesh: leaf < 0 ? 'Airlock left' : 'Airlock right',
+          x: airlockX + leaf * .44 * gap, y, widthScale: 1 - gap });
+      }
+    }
+    return parts;
+  }
   let driftX = 0;
   let driftY = 0;
+  let driftZ = 0;
+  let altitude = 0;
+  const maxAltitude = gravityHeight - 0.8; // Room height minus the standing avatar.
 
   function inZeroGravity() {
     return tileAt(x, y) === 'z';
@@ -599,28 +727,37 @@ const roomCards = [
     return { id, tile: 'decor', bounds, parts };
   }
 
+  const stations = stationWindows.map((start, index) => ({
+    name: (['Port', 'Pilot', 'Starboard'] as const)[index],
+    x: start + 2.5, y: secondDeckStart + 2.5,
+  }));
   const secondDeckFurnishings: (ShipModel & { footprint: [number, number, number]; color: string })[] = [
-    ...[4, 5.45, 6.85].map((x, index) => ({ id: `hydroponics-tube-${index}`, mesh: 'Bedroom tube planter',
-      x, y: secondDeckStart + 1.48, footprint: [0.28, 0.28, 1.08] as [number, number, number], color: '#3e8666' })),
-    { id: 'science-sample-cabinet', mesh: 'Medbay supply cabinet', x: 14.07, y: secondDeckStart + 1.44,
-      footprint: [0.85, 0.44, 1.07], color: '#426e73' },
-    { id: 'science-instruments', mesh: 'Medbay rolling cart', x: 10.56, y: secondDeckStart + 3.52,
-      footprint: [0.55, 0.46, 0.7], color: '#537783', flipped: true },
-    { id: 'observatory-chair', mesh: 'Command chair', x: 19.5, y: secondDeckStart + 2.39,
-      footprint: [0.46, 0.48, 0.62], color: '#64374d' },
-    ...[[10.58, 5.47], [10.58, 7.52], [14.41, 6.09]].map(([x, row], index) => ({ id: `cargo-crate-${index}`,
-      mesh: 'Engineering service crate', x, y: secondDeckStart + row, flipped: row > 7,
-      footprint: [0.75, 0.55, 0.4] as [number, number, number], color: '#596467' })),
-    { id: 'cargo-loading-station', mesh: 'Zero gravity cargo dock', x: 14.38, y: secondDeckStart + 7.67,
-      footprint: [0.86, 0.47, 0.9], color: '#5b477a', flipped: true },
-    { id: 'crew-sofa-west', mesh: 'Lounge sofa', x: 10.6, y: secondDeckStart + 10.5, rotation: -Math.PI / 2,
-      footprint: [0.63, 1.75, 0.59], color: '#7f4860' },
-    { id: 'crew-sofa-east', mesh: 'Lounge sofa', x: 14.42, y: secondDeckStart + 10.5, rotation: Math.PI / 2,
-      footprint: [0.63, 1.75, 0.59], color: '#7f4860' },
-    { id: 'crew-table', mesh: 'Lounge coffee table', x: 11.57, y: secondDeckStart + 10.5,
-      footprint: [0.83, 0.83, 0.52], color: '#435e69' },
+    ...stations.flatMap(({ name, x, y }) => [
+      { id: name, mesh: 'Command chair', x, y,
+        footprint: [.72, .7, .87] as [number, number, number], color: '#b55a48' },
+      { id: name + '-dash', mesh: 'Bridge console', x, y: secondDeckStart + 1.37,
+        footprint: [3.5, .63, .54] as [number, number, number], color: '#3b7c91' },
+    ]),
+    { id: 'plasma-core', mesh: 'Plasma reactor', x: 12.5, y: secondDeckStart + 10.5,
+      footprint: [1.5, 1.5, 1.15], color: '#58ebff' },
   ];
 
+  // Keep the north entrance at x=4.5 and the cross-aisle at y=13.5 clear.
+  const cargoRacks = [
+    { x: 3.13, y: 11.52, rotation: 0 },
+    { x: 6.77, y: 11.52, rotation: 0 },
+    { x: 2.51, y: 13.55, rotation: -Math.PI / 2 },
+    { x: 3.54, y: 15.49, rotation: Math.PI },
+    { x: 6.46, y: 15.49, rotation: Math.PI },
+  ].map((rack, i) => ({ ...rack, mesh: 'Cargo rack', id: 'cargo-rack-' + i }));
+  const cargoCases = [[3.53, 12.38], [6.01, 12.34], [6.81, 12.34], [5.96, 14.54], [3.54, 14.54]]
+    .map(([x, y], i) => ({ x, y, id: 'cargo-case-' + i, mesh: 'Engineering service crate' }));
+  const medbayBeds = [
+    { x: 21.55, y: 14.665, flipped: false },
+    { x: 19.42, y: 14.83, flipped: false },
+    { x: 17.91, y: 12.15, flipped: true },
+    { x: 19.42, y: 12.15, flipped: true },
+  ].map((bed, index) => ({ ...bed, id: 'medbay-bed-' + index, mesh: 'Medbay examination bed' }));
   const roomProps = [
     roomProp('bridge-console', 10.65, 1.12, [
       [[0, 0, 3.7, 0.43], 0, 0.5, '#273c55', '#597c92'],
@@ -650,7 +787,7 @@ const roomCards = [
       [[0.12, 0.05, 0.43, 0.30], 0.48, 0.62, '#e7bf7c', '#ffe4a7', 'hexagon'],
       [[0.17, 0.09, 0.38, 0.26], 0.62, 0.67, '#ffdea0', '#ffeebd', 'hexagon'],
     ]),
-    ...[4.32, 7.38].map((x, index) => roomProp('lounge-bookcase-' + index, x, 8.66, [
+    ...[3.28, 7.38].map((x, index) => roomProp('lounge-bookcase-' + index, x, 8.66, [
       [[0, 0.03, 0.53, 0.32], 0, 0.91, '#354e5d', '#5d7b82'],
       [[0.025, 0, 0.50, 0.04], 0.09, 0.88, '#374d55', '#5d7b82', { panel: 1, side: 'north' }],
       [[0.15, 0.10, 0.40, 0.29], 0.91, 1.01, '#7d685d', '#a89178'],
@@ -693,50 +830,28 @@ const roomCards = [
       [[0.27, 0.05, 0.96, 0.82], 0.86, 0.99, '#617884', '#8b9ca0'],
       [[0.28, 0.16, 0.30, 0.70], 0.87, 0.91, '#8ff9e9'],
     ]),
-    roomProp('engine-core', 2.19, 11.25, [
-      [[0, 0, 1.23, 1.25], 0, 0.15, '#273d49', '#69848a', 'octagon'],
-      [[0.10, 0.10, 1.13, 1.15], 0.15, 0.25, '#365561', '#72949a', 'octagon'],
-      [[0.21, 0.20, 1.02, 1.05], 0.25, 0.31, '#497678', '#6acfc4', 'octagon'],
-      [[0.31, 0.31, 0.92, 0.94], 0.31, 0.93, '#64e0cf', '#b3fff1', 'round'],
-      [[0.24, 0.24, 0.37, 1.01], 0.27, 0.95, '#4e8588', undefined, 'round'],
-      [[0.86, 0.24, 0.99, 1.01], 0.27, 0.95, '#4e8588', undefined, 'round'],
-      [[0.19, 0.18, 1.04, 1.07], 0.90, 0.98, '#365561', '#83cfc4', 'octagon'],
-      [[0.07, 0.06, 1.16, 1.19], 0.98, 1.08, '#354f60', '#639e9d', 'octagon'],
-      [[0.15, 0.14, 1.08, 1.11], 1.08, 1.15, '#385762', undefined, 'round'],
-    ]),
-    roomProp('engineering-workbench', 5.55, 15.22, [
-      [[0.12, 0.05, 1.97, 0.62], 0, 0.57, '#594d4a', '#a3836b'],
-      [[0.25, 0.14, 0.69, 0.45], 0.57, 0.76, '#a75c4d'],
-      [[1.26, 0.26, 1.78, 0.46], 0.57, 0.61, '#bdbabc'],
-      [[0.94, 0.13, 1.15, 0.42], 0.57, 0.62, '#d0a66b'],
-      [[0.40, 0.67, 1.92, 0.73], 0.66, 1.13, '#604f43', '#776b5a', { panel: 2, side: 'north' }],
-    ]),
-    roomProp('engineering-tool-chest', 2.13, 15.16, [
-      [[0, 0.06, 0.76, 0.66], 0.08, 0.57, '#6d3841', '#a16566'],
-      [[0.07, 0, 0.69, 0.08], 0.17, 0.21, '#9cabb1'],
-      [[0.07, 0, 0.69, 0.08], 0.31, 0.35, '#9cabb1'],
-      [[0.07, 0, 0.69, 0.08], 0.45, 0.49, '#9cabb1'],
-      [[0.08, 0.1, 0.21, 0.6], 0, 0.08, '#252d39'],
-      [[0.56, 0.1, 0.69, 0.6], 0, 0.08, '#252d39'],
-    ]),
-    roomProp('engineering-coolant', 5.75, 11.41, [
-      [[-0.41, -0.30, 0.41, 0.30], 0, 0.15, '#344c58'],
-      [[-0.39, -0.18, -0.03, 0.18], 0.15, 1.02, '#4c7881', '#7da6a5', 'round'],
-      [[0.03, -0.18, 0.39, 0.18], 0.15, 1.02, '#4c7881', '#7da6a5', 'round'],
-    ]),
-    roomProp('engineering-breakers', 7.84, 12.29, [
-      [[-0.16, -0.29, 0.10, 0.29], 0.27, 1.09, '#415e6f'],
-    ]),
-    roomProp('engineering-spares', 3.47, 15.53, [
-      [[-0.37, -0.27, 0.37, 0.29], 0, 0.39, '#4b6169', '#71898d'],
-    ]),
-    roomProp('medbay-bed', 21.08, 13.75, [
-      [[0.12, 0.09, 0.79, 1.75], 0, 0.29, '#567573', '#738e90'],
-      [[0, 0, 0.94, 1.83], 0.29, 0.43, '#b7d7cf', '#e3f3ea'],
-      [[0.06, 0.3, 0.88, 1.44], 0.43, 0.49, '#663049', '#a4566d'],
-      [[0.15, 1.48, 0.79, 1.76], 0.43, 0.52, '#d1e9df'],
-      [[0, 1.8, 0.94, 1.89], 0.29, 0.69, '#739598'],
-    ]),
+    { ...roomProp('radio-desk', 22.48, 2.5, [
+      [[-.39, -1.21, .26, 1.21], 0, .48, '#475968', '#a0b8bc'],
+      [[-.20, -1.17, .26, 1.17], .48, 1.07, '#182939'],
+      [[-.22, -.64, -.20, .64], .57, .96, '#4ee6cb'],
+    ]), tile: 'R' },
+    ...cargoRacks.map(({ id, x, y, rotation }) => {
+      const [w, d] = rotation === -Math.PI / 2 ? [.28, .95] : [.95, .28];
+      return roomProp(id, x, y, [
+        [[-w, -d, w, d], 0, 1.1, '#47586b'],
+        ...[.07, .42, .76].map(z => [[-w - .01, -d - .01, w + .01, d + .01], z, z + .04, '#f8b351'] as [Bounds, number, number, string]),
+      ]);
+    }),
+    ...cargoCases.map(({ id, x, y }) => roomProp(id, x, y, [
+      [[-.37, -.27, .37, .29], 0, .39, '#4b6169', '#71898d'],
+    ])),
+    ...medbayBeds.map(({ id, x, y, flipped }) => roomProp(id, x, y, [
+      [[-.35, -.825, .32, .835], 0, .29, '#567573', '#738e90'],
+      [[-.47, -.915, .47, .915], .29, .43, '#b7d7cf', '#e3f3ea'],
+      [[-.41, flipped ? -.525 : -.615, .41, flipped ? .615 : .525], .43, .49, '#663049', '#a4566d'],
+      [[-.32, flipped ? -.845 : .565, .32, flipped ? -.565 : .845], .43, .52, '#d1e9df'],
+      [[-.47, flipped ? -.975 : .885, .47, flipped ? -.885 : .975], .29, .69, '#739598'],
+    ])),
     roomProp('medbay-monitor', 22.12, 14.1, [
       [[0.08, 0.05, 0.65, 0.58], 0, 0.55, '#688080'],
       [[0.03, 0.06, 0.59, 0.55], 0.55, 0.96, '#25454d'],
@@ -749,11 +864,11 @@ const roomCards = [
       [[0.24, 0.07, 0.37, 0.19], 0.77, 0.98, '#4bb5ac', '#a3e6d9', 'round'],
       [[0.27, 0.09, 0.31, 0.13], 0.57, 0.78, '#7cbbb6'],
     ]),
-    roomProp('medbay-exam-light', 21.16, 14.28, [
+    ...medbayBeds.map(({ id, x, y }) => roomProp(id + '-light', x - .39, y - .385, [
       [[0.32, 0.28, 0.47, 0.44], 1.05, 1.16, '#637d86'],
       [[0.08, 0.10, 0.69, 0.64], 0.96, 1.06, '#536d78', '#8da2a9', 'hexagon'],
       [[0.18, 0.19, 0.61, 0.55], 0.935, 0.96, '#a5ffec', undefined, 'hexagon'],
-    ]),
+    ])),
     roomProp('medbay-supplies', 21.75, 11.37, [
       [[-0.43, -0.17, 0.43, 0.24], 0, 1.07, '#426e73', '#92b3ac'],
     ]),
@@ -955,10 +1070,51 @@ const roomCards = [
       const [cx, cy] = tubeCenter(Math.floor(px), Math.floor(py));
       return Math.hypot(px - cx, py - cy) <= tubeRadius;
     }
-    return tile !== '.' && tile !== 'U' && tile !== 'S' && !rooms[tile] && !(tile === 'D' && doorOpen);
+    if (tile === 'D') {
+      const chamberCenter = chamberCenterAt(py);
+      const side = py < chamberCenter ? -1 : 1;
+      const jamb = Math.abs(px - airlockX);
+      if (Math.abs(py - chamberCenter) < .41) return false;
+      if (!includeProps && modelRenderer?.available() && modelRenderer.hasMesh('Airlock frame')) return false;
+      return jamb >= .435 * doorGap(side);
+    }
+    return tile !== '.' && tile !== 'U' && tile !== 'S' && !rooms[tile];
   }
 
-  type Position = { x: number; y: number; seated?: boolean };
+  const defaultLook = { suit: 0, cosmetic: 0 };
+  let look: Look = defaultLook;
+  try {
+    const saved = JSON.parse(localStorage.getItem('crew-look') ?? 'null');
+    if (validLook(saved)) look = { suit: saved.suit, cosmetic: saved.cosmetic };
+  } catch { /* Storage is optional. */ }
+
+  const preview = document.querySelector<HTMLCanvasElement>('.crew-preview')!;
+  const options = document.querySelectorAll<HTMLButtonElement>('.locker [data-suit], .locker [data-cosmetic]');
+  function previewLook() {
+    const ctx = preview.getContext('2d')!;
+    ctx.clearRect(0, 0, preview.width, preview.height);
+    crewSprite(look).forEach((column, x) => {
+      for (const run of column) {
+        ctx.fillStyle = run.color;
+        ctx.fillRect(x * 10, run.start * 10, 10, run.length * 10);
+      }
+    });
+    preview.setAttribute('aria-label', suits[look.suit][0] + ' suit, helmet accessory ' + cosmetics[look.cosmetic]);
+    options.forEach(button => button.setAttribute('aria-pressed', String(
+      Number(button.dataset.suit) === look.suit || Number(button.dataset.cosmetic) === look.cosmetic)));
+  }
+  options.forEach(button => button.addEventListener('click', () => {
+    const key = button.dataset.suit === undefined ? 'cosmetic' : 'suit';
+    look = { ...look, [key]: Number(button.dataset[key]) };
+    previewLook();
+    if (key === 'suit') drawSuitArm();
+    try { localStorage.setItem('crew-look', JSON.stringify(look)); } catch { /* Storage is optional. */ }
+    sendPositions();
+  }));
+  previewLook();
+  document.querySelector('.wake')?.addEventListener('click', interact);
+
+  type Position = { x: number; y: number; altitude?: number; seated?: boolean; look?: Look };
   const maxPlayers = 10;
   let remotePlayers: Position[] = [];
   const multiplayer = document.querySelector<HTMLFormElement>('#multiplayer-form')!;
@@ -977,10 +1133,15 @@ const roomCards = [
   const connections = new Map<string, DataConnection>();
   const guestPositions = new Map<string, Position>();
   let hosting = false;
+  const race = setupRace(connections, () => hosting, () => {
+    releaseKeys();
+    tv.close();
+  });
   let timer: number | undefined;
   let positionTimer: number | undefined;
 
   function disconnect(message: string) {
+    race.disconnect();
     const previous = peer;
     peer = undefined;
     connections.clear();
@@ -1003,6 +1164,9 @@ const roomCards = [
   function validPosition(value: unknown): value is Position {
     if (!value || typeof value !== 'object') return false;
     const position = value as Position;
+    if (position.altitude !== undefined && (!Number.isFinite(position.altitude) ||
+        position.altitude < 0 || position.altitude > maxAltitude)) return false;
+    if (position.look !== undefined && !validLook(position.look)) return false;
     if (!Number.isFinite(position.x) || !Number.isFinite(position.y)) return false;
     const tile = tileAt(position.x, position.y);
     return tile === 'D' || !isWall(position.x, position.y, position.seated !== true);
@@ -1063,7 +1227,7 @@ const roomCards = [
   }
 
   function sendPositions() {
-    const position = { x, y, seated: Boolean(seatedAt) };
+    const position = { x, y, altitude, look, seated: Boolean(seatedAt) };
     for (const data of connections.values()) {
       if (!data.open || data.bufferSize >= 4) continue;
       const others = [...guestPositions].filter(([id]) => id !== data.peer).map(([, position]) => position);
@@ -1090,6 +1254,7 @@ const roomCards = [
         return;
       }
       connections.delete(data.peer);
+      race.remove(data.peer);
       guestPositions.delete(data.peer);
       data.close();
       remotePlayers = [...guestPositions.values()];
@@ -1108,9 +1273,14 @@ const roomCards = [
         peerStatus.textContent = 'Connected. Walk around to find the other players.';
       }
       sendPositions();
+      race.connected(data);
     });
     data.on('data', (value) => {
-      if (peer !== owner) return;
+      if (peer !== owner || connections.get(data.peer) !== data) return;
+      if (value && typeof value === 'object' && 'kind' in value && value.kind === 'race') {
+        race.receive(data.peer, value);
+        return;
+      }
       if (value && typeof value === 'object' && 'kind' in value && value.kind === 'chat') {
         if (!('message' in value) || typeof value.message !== 'string' || value.message.length > 240) return;
         const message = value.message.trim();
@@ -1169,6 +1339,7 @@ const roomCards = [
       } else {
         chat.hidden = false;
         localCode.value = roomCode;
+        race.connected();
         localCode.hidden = false;
         peerStatus.textContent = '1/' + maxPlayers + ' players. Share your room code and keep this tab open.';
       }
@@ -1193,17 +1364,18 @@ const roomCards = [
 
   function drawWristMap() {
     if (!wristMap || !mapContext || hologram?.hidden) return;
-    const upstairs = y >= secondDeckStart;
+    const upstairs = y >= secondDeckStart || (inZeroGravity() && altitude >= hatchBase / 2);
+    const mapY = upstairs && inZeroGravity() ? y + roomOffset : y;
     const floor = upstairs ? secondDeck : firstDeck;
     const floorOffset = upstairs ? secondDeckStart : 0;
-    const title = upstairs ? 'Ship map · Deck 2' : 'Ship map · Deck 1';
+    const title = inZeroGravity() ? 'Zero G · Decks 1 + 2' : upstairs ? 'Ship map · Deck 2' : 'Ship map · Deck 1';
     if (mapTitle && mapTitle.textContent !== title) mapTitle.textContent = title;
     if (wristMap.height !== floor.length * mapScale) wristMap.height = floor.length * mapScale;
     mapContext.clearRect(0, 0, wristMap.width, wristMap.height);
     for (const [row, tiles] of floor.entries()) {
       for (const [column, tile] of [...tiles].entries()) {
         if (tile === '#') continue;
-        mapContext.fillStyle = tile === 'D' && !doorOpen ? '#ffd07d' : tile === 'B' ? '#a38365' : rooms[tile]?.floor ?? '#6694aa';
+        mapContext.fillStyle = tile === 'D' && !airlockTravel ? '#ffd07d' : tile === 'B' ? '#a38365' : rooms[tile]?.floor ?? '#6694aa';
         mapContext.fillRect(column * mapScale, row * mapScale, mapScale, mapScale);
       }
     }
@@ -1218,10 +1390,10 @@ const roomCards = [
       mapContext.fillText(name, column * mapScale, row * mapScale);
     }
     mapContext.save();
-    const hatch = upstairs ? upperHatch : gravityHatch;
+    const hatch = { x: airlockX, y: upstairs ? upperGravityStart : doorRow + 1 };
     mapContext.fillStyle = '#ffd07d';
     mapContext.fillRect(hatch.x * mapScale - 2, (hatch.y - floorOffset) * mapScale - 2, 4, 4);
-    mapContext.translate(x * mapScale, (y - floorOffset) * mapScale);
+    mapContext.translate(x * mapScale, (mapY - floorOffset) * mapScale);
     mapContext.rotate(heading);
     mapContext.beginPath();
     mapContext.moveTo(6, 0);
@@ -1236,14 +1408,23 @@ const roomCards = [
     mapContext.restore();
   }
 
+  // Refresh animated surfaces even while the player is standing still.
+  let tvVisible = false;
+  const watchDialog=document.querySelector<HTMLDialogElement>('#watch-tv')!;
+  window.setInterval(() => {
+    if (interior?.open && frame === undefined && !flight.active && !watchDialog.open && !tv.open &&
+        (tvVisible || (y >= secondDeckStart && Math.abs(y - (secondDeckStart + 10.5)) < 8))) drawView();
+  }, 50);
+
   const shipMaterials = new Image();
   const shipFixtures = new Image();
   const cockpitHeight = 360;
   const shipModels: ShipModel[] = [
     { id: 'bridge-command-chair', mesh: 'Command chair', x: 12.5, y: 1.93 },
     { id: 'bridge-console', mesh: 'Bridge console', x: 12.5, y: 1.335 },
-    { id: 'engine-core', mesh: 'Engineering reactor', x: 2.805, y: 11.875 },
-    { id: 'medbay-bed', mesh: 'Medbay examination bed', x: 21.55, y: 14.665 },
+    { id: 'radio-desk', mesh: 'Radio desk', x: 22.48, y: 2.5, rotation: Math.PI / 2 },
+    ...cargoRacks, ...cargoCases,
+    ...medbayBeds,
     { id: '5:7', mesh: 'Lounge coffee table', x: 5.5, y: 7.5 },
     { id: 'bedroom-lamp', mesh: 'Bedroom cabinet and lamp', x: 8.32, y: 2.845 },
     { id: 'chair-1', mesh: 'Bedroom armchair', x: 1.31, y: 2.065 },
@@ -1254,9 +1435,6 @@ const roomCards = [
     { id: '22:5', mesh: 'Open refrigerator', x: 22.575, y: 5.5, state: 'open' },
     { id: 'zero-g-rail-0', mesh: 'Zero gravity rail', x: 9.415, y: 18.845 },
     { id: 'zero-g-rail-1', mesh: 'Zero gravity rail', x: 14.935, y: 18.845, flipped: true },
-    { id: 'engineering-coolant', mesh: 'Engineering coolant reservoirs', x: 5.75, y: 11.41 },
-    { id: 'engineering-breakers', mesh: 'Engineering breaker panel', x: 7.84, y: 12.29, rotation: Math.PI / 2 },
-    { id: 'engineering-spares', mesh: 'Engineering service crate', x: 3.47, y: 15.53, flipped: true },
     { id: 'medbay-supplies', mesh: 'Medbay supply cabinet', x: 21.75, y: 11.37 },
     { id: 'medbay-cart', mesh: 'Medbay rolling cart', x: 18.24, y: 14.97, flipped: true },
     { id: 'gravity-dock-0', mesh: 'Zero gravity cargo dock', x: 10.89, y: 19.72, flipped: true },
@@ -1265,8 +1443,8 @@ const roomCards = [
     { id: 'gravity-grips-0', mesh: 'Zero gravity grip rack', x: 9.06, y: 18.27, z: 0.35, rotation: -Math.PI / 2 },
     { id: 'gravity-grips-1', mesh: 'Zero gravity grip rack', x: 15.94, y: 18.27, z: 0.35, rotation: Math.PI / 2 },
     ...secondDeckFurnishings,
-    ...secondDeckFurnishings.filter(({ mesh }) => mesh === 'Bedroom tube planter').map(({ id, x, y }) => ({
-      id: `${id}-glass`, mesh: 'Bedroom planter glass', x, y, glass: true,
+    ...stations.filter(seat => seat.name !== 'Pilot').map(seat => ({
+      id: seat.name + '-sight', mesh: 'Turret sight', x: seat.x, y: secondDeckStart + 1.80,
     })),
   ];
   const bulkheadsByTile = new Map<string, ShipModel[]>();
@@ -1286,19 +1464,30 @@ const roomCards = [
       }
     }
   }
-  const walkableTiles = '.brlkemzhsvgfUSTCFIOP';
+  const walkableTiles = '.brlkemzchsvgUSTCFIOPD';
   const deckModels = deck.map((line, row) => [...line].map((tile, column): ShipModel | undefined => {
     if (!walkableTiles.includes(tile)) return;
     const mesh = tile === 'z' ? 'Gravity deck' :
       ((tile === '.' || tile === 'e') && (row + column) % 5 === 0 ? 'Deck grate' : 'Deck plate');
-    return { id: `${column}:${row}:deck`, mesh, x: column + 0.5, y: row + 0.5 };
+    return { id: `${column}:${row}:deck`, mesh, x: column + 0.5, y: row + 0.5, z: row >= upperGravityStart ? -hatchBase : 0 };
   }));
+  // The upper airlock is directly above the lower one in the shared chamber.
+  const upperDoor: ShipModel[] = [
+    { id: 'airlock-lintel', mesh: 'Ship bulkhead', x: airlockX, y: doorRow + 1,
+      z: 1.15, heightScale: (hatchBase - 1.15) / 1.15 },
+    { id: 'upper-sill', mesh: 'Deck plate', x: airlockX, y: doorRow + .5, z: hatchBase },
+    { id: 'upper-roof', mesh: 'Ceiling panel', x: airlockX, y: doorRow + .5, z: gravityHeight },
+    ...[-1, 1].map(side => ({ id: 'upper-wall' + side, mesh: 'Ship bulkhead', x: airlockX + side * .5,
+      y: doorRow + .5, rotation: side * Math.PI / 2, z: hatchBase })),
+  ];
   const gravityRing: ShipModel = { id: 'gravity-floor-ring', mesh: 'Gravity floor ring', x: 12.5, y: 18.15 };
+  const sharedRoomModels = [...shipModels.filter(part => tileAt(part.x, part.y) === 'z'), gravityRing]
+    .map(part => ({ ...part, y: part.y + roomOffset, z: (part.z ?? 0) - hatchBase }));
   const ceilingModels = deckModels.map((line, row) => line.map((floor, column): ShipModel | undefined => {
     if (!floor) return;
     const gravity = floor.mesh === 'Gravity deck';
     const mesh = gravity ? 'Gravity ceiling panel' : (row + column) % 2 === 0 ? 'Ceiling light panel' : 'Ceiling panel';
-    return { id: `${column}:${row}:ceiling`, mesh, x: floor.x, y: floor.y, z: gravity ? 1.85 : 1.15 };
+    return { id: `${column}:${row}:ceiling`, mesh, x: floor.x, y: floor.y, z: (floor.z ?? 0) + (gravity ? gravityHeight : 1.15) };
   }));
   const bulkheadSides = [
     { dx: 0, dy: -1, rotation: 0 },
@@ -1313,25 +1502,33 @@ const roomCards = [
         const wallX = column + dx;
         const wallY = row + dy;
         const wall = deck[wallY]?.[wallX];
-        if (wall !== '#' && wall !== 'Z') continue;
+        // A sleep pod opens into the bedroom and has a solid back in the lounge.
+        const podBack = wall === 'B' && !'rUP'.includes(tile);
+        if (wall !== '#' && wall !== 'Z' && !podBack) continue;
         const bridgeWindow = dy === -1 && wallY === 0 && wallX >= 10 && wallX < 15;
-        const loungeWindow = dy === 1 && wallY === 9 && wallX >= 5 && wallX < 8;
-        const observatoryWindow = dy === -1 && wallY === secondDeckStart && wallX >= 17 && wallX < 22;
-        const transferHatch = dy === 1 && isDeckHatchWall(wallX, wallY);
-        if (bridgeWindow || loungeWindow || observatoryWindow) continue;
+        // The TV replaces the projecting ribs and light fixtures on these panels.
+        const televisionWall = dy === 1 && wallY === 9 && wallX >= 5 && wallX < 8;
+        const stationWindow = dy === -1 && wallY === secondDeckStart && stationWindows.some(start => wallX >= start && wallX < start + 5);
+
+        if (bridgeWindow || televisionWall || stationWindow) continue;
         const key = `${wallX}:${wallY}`;
         const lit = (wallX + wallY) % 3 === 0;
         const bedroom = 'rUP'.includes(tile);
-        const mesh = transferHatch ? 'Deck transfer hatch' : tile === 'z' || wall === 'Z' ? 'Gravity bulkhead' : bedroom
+        const mesh = tile === 'z' || wall === 'Z' ? 'Gravity bulkhead' : bedroom
           ? (lit ? 'Bedroom wall with light' : 'Bedroom wall') : (lit ? 'Ship bulkhead with light' : 'Ship bulkhead');
         const side = { id: `${key}:${dx}:${dy}`, mesh, x: column + 0.5 + dx / 2, y: row + 0.5 + dy / 2, rotation,
-          heightScale: transferHatch && tile === 'z' ? 1.6 : undefined };
+          z: row >= upperGravityStart ? -hatchBase : 0,
+          heightScale: mesh === 'Gravity bulkhead' ? gravityHeight / 1.85 : undefined };
         const bulkheads = bulkheadsByTile.get(key);
         if (bulkheads) bulkheads.push(side);
         else bulkheadsByTile.set(key, [side]);
       }
     }
   }
+  // Compensate for the ship camera's 1.4 horizontal projection factor.
+  const televisionParts:ShipModel[]=['Lounge TV','Lounge screen'].map(mesh=>({
+    id:mesh,mesh,x:6.5,y:8.97,widthScale:1/1.4
+  }));
   let modelRenderer: Awaited<ReturnType<typeof loadShipModelRenderer>>;
   let modelOcclusion = new Float32Array();
 
@@ -1342,9 +1539,11 @@ const roomCards = [
     if (!armCanvas || !armContext) return;
     const { width, height } = armCanvas;
     const emptyShip = new Float32Array(Math.ceil(width / 2) * height).fill(45);
+    const accent = suits[look.suit][1].slice(1).match(/../g)!.map(channel => parseInt(channel, 16) / 255);
     const arm = modelRenderer.draw(width, height, emptyShip, -0.35, 1.54, 0.45, -Math.PI / 2,
-      [{ id: 'player-forearm', mesh: 'Suit forearm', x: 0, y: 0 }]);
+      [{ id: 'player-forearm', mesh: 'Suit forearm', x: 0, y: 0 }], accent);
     if (!arm) return;
+    armContext.clearRect(0, 0, width, height);
     armContext.drawImage(arm, 0, 0);
     armCanvas.hidden = false;
   }
@@ -1386,7 +1585,7 @@ const roomCards = [
         const cellX = Math.floor(worldX);
         const cellY = Math.floor(worldY);
         const tile = deck[cellY]?.[cellX];
-        const material = tile === 'z' || tile === 'Z' ? materials.gravityDeck : materials.deck;
+        const material = 'zZ'.includes(tile) ? materials.gravityDeck : materials.deck;
         const u = Math.floor((worldX - cellX) * materialSize);
         const v = Math.floor((worldY - cellY) * materialSize);
         const source = ((materialSize + v) * atlasWidth + (material % 4) * materialSize + u) * 4;
@@ -1412,14 +1611,14 @@ const roomCards = [
   }
 
   function drawView() {
-    if (!canvas || !context) return;
+    if (!canvas || !context || flight.active) return;
     const tile = tileAt(x, y);
-    const zeroGravity = tile === 'z';
+    const zeroGravity = inZeroGravity();
+    const chamberCenter = chamberCenterAt(y);
     if (gravityGuide) gravityGuide.hidden = !zeroGravity;
     if (walkingGuide) walkingGuide.hidden = zeroGravity;
-    const atUpperHatch = tile === '.' && Math.floor(y) === Math.floor(upperHatch.y);
     const room = rooms[tile]?.name ?? (tile === 'S' ? 'Living room' : tile === 'U' ? 'Bedroom' :
-      tile === 'D' ? 'Zero-gravity airlock' : atUpperHatch ? 'Deck 2 hatch' : 'Hallway');
+      tile === 'D' ? 'Zero-gravity airlock' : 'Hallway');
     if (cookPanel) cookPanel.hidden = tile !== 'k';
     if (recipePicker) recipePicker.disabled = meal !== 'empty' || Boolean(carriedIngredients.length || boardIngredients.length);
     if (cookProgress) {
@@ -1438,12 +1637,24 @@ const roomCards = [
       }[meal];
       if (cookProgress.textContent !== instruction) cookProgress.textContent = instruction;
     }
-    if (roomName && roomName.textContent !== room) roomName.textContent = room;
-    if (gravityAirlock) gravityAirlock.hidden = !canOpenGravityAirlock();
-    if (deckTransferButton) {
-      deckTransferButton.hidden = !canTransferDeck();
-      const label = y >= secondDeckStart ? 'Return to zero-gravity room (E)' : 'Ascend to Deck 2 (E)';
-      if (deckTransferButton.textContent !== label) deckTransferButton.textContent = label;
+    const inLounge = room === rooms.l.name;
+    if (arcade.hidden === inLounge) {
+      arcade.hidden = !inLounge;
+      loungeSize.hidden = !inLounge;
+      tvOpen.hidden = !inLounge;
+      if (!inLounge) {
+        tv.close();
+        arcade.open = false;
+        setLoungeSize(false);
+      }
+    }
+    const locationName = zeroGravity ? 'Zero G · ' + (altitude >= hatchBase ? 'Deck 2 height' :
+      altitude <= .35 ? 'Deck 1 height' : 'Between decks') : room;
+    if (roomName && roomName.textContent !== locationName) roomName.textContent = locationName;
+    if (gravityAirlock) {
+      gravityAirlock.hidden = !canOpenGravityAirlock();
+      const label = tile === 'D' ? 'Reverse both airlocks (E)' : 'Open linked airlocks (E)';
+      if (gravityAirlock.textContent !== label) gravityAirlock.textContent = label;
     }
     const viewHeight = canvas.clientHeight;
     if (!viewHeight) return;
@@ -1452,11 +1663,17 @@ const roomCards = [
     if (canvas.width !== renderWidth) canvas.width = renderWidth;
     if (canvas.height !== cockpitHeight) canvas.height = cockpitHeight;
     const { width, height } = canvas;
-    const horizon = height / 2;
+    const horizon = Math.round(height * (0.5 + lookOffset));
     const solidDepth = new Float64Array(height);
     const solidLayer = new Int32Array(height);
     const solidFace = new Uint8Array(height);
-    const eyeHeight = restingOn === 'B' ? 0.23 : restingOn ? 0.32 : tile === 'k' ? 0.78 : 0.65;
+    // Ease up to counter height inside either kitchen entrance.
+    const kitchenRise = tile === 'k' ? Math.max(0, Math.min(1, (x - 17) / .65, (9 - y) / .65)) : 0;
+    const upperView = y >= secondDeckStart;
+    const gravityFloor = upperView ? -hatchBase : 0;
+    const gravityRoof = gravityFloor + gravityHeight;
+    const eyeHeight = restingOn === 'B' ? 0.23 : restingOn ? 0.32 :
+      0.65 + altitude + .13 * kitchenRise ** 2 * (3 - 2 * kitchenRise);
     target = undefined;
     knifeHitAreas.length = 0;
     vegetableHitAreas.length = 0;
@@ -1468,26 +1685,31 @@ const roomCards = [
     floor.addColorStop(0, '#131e31');
     floor.addColorStop(1, rooms[tile]?.floor ?? '#536882');
     context.fillStyle = floor;
-    context.fillRect(0, horizon, width, horizon);
+    context.fillRect(0, horizon, width, height - horizon);
     paintFloor(width, height, horizon, eyeHeight);
 
     const players = remotePlayers.flatMap((position) => {
       const dx = position.x - x;
-      const dy = position.y - y;
+      const sharedPlayer = upperView && tileAt(position.x, position.y) === 'z';
+      const dy = position.y + (sharedPlayer ? roomOffset : 0) - y;
       const forward = dx * Math.cos(heading) + dy * Math.sin(heading);
       if (forward <= 0.2) return [];
       const sideways = -dx * Math.sin(heading) + dy * Math.cos(heading);
       const playerHeight = height * (position.seated ? 0.52 : 0.8) / forward;
       return [{
         forward,
+        sprite: crewSprite(position.look ?? defaultLook),
         playerCenter: width / 2 + height * 1.4 * sideways / forward,
         playerHeight,
         playerWidth: height * 0.42 / forward,
-        playerTop: horizon + height * eyeHeight / forward - playerHeight,
+        playerTop: horizon + height * (eyeHeight - (position.altitude ?? 0) - (sharedPlayer ? gravityFloor : 0)) / forward - playerHeight,
       }];
     });
 
     const liveRenderer = modelRenderer?.available() ? modelRenderer : undefined;
+    tvVisible=false;
+    const hasTV=liveRenderer?.hasMesh('Lounge screen')&&liveRenderer.hasMesh('Lounge TV');
+    let feed:HTMLCanvasElement|undefined;
     const visibleModels = liveRenderer ? shipModels.filter(({ id, mesh, state }) => id !== seatedAt &&
       (!state || (state === 'open') === activeFurniture.has(id)) && liveRenderer.hasMesh(mesh)) : [];
     const replacedProps = new Set(visibleModels.map(({ id }) => id));
@@ -1522,6 +1744,8 @@ const roomCards = [
       const rayX = Math.cos(angle);
       const rayY = Math.sin(angle);
       const projection = Math.cos(offset);
+      let lastFloor: ShipModel | undefined;
+      let bedpodWall: ShipModel | undefined;
       while (true) {
         const hit = tileAt(hitX, hitY);
         if (furniture[hit]) {
@@ -1545,7 +1769,11 @@ const roomCards = [
             }
           } else {
             const side = Math.abs(hitX - Math.round(hitX)) < Math.abs(hitY - Math.round(hitY));
-            if (hit === 'B' && (side || !'rPU'.includes(tileAt(hitX, Math.floor(hitY) - Math.sign(rayY))))) break;
+            if (hit === 'B') {
+              const approach = tileAt(hitX, Math.floor(hitY) - Math.sign(rayY));
+              if (side || !'rPU'.includes(approach)) break;
+              if (hasBedpodWalls) bedpodWall = bedpodWalls.get(id);
+            }
             const prop = props.at(-1);
             if (prop?.id === id) prop.end = distance;
             else props.push({ tile: hit, id, distance, end: distance, side, face: (side ? hitY : hitX) % 1 });
@@ -1553,6 +1781,20 @@ const roomCards = [
           }
         }
         else if (isWall(hitX, hitY, false)) break;
+        // Use the same traversal as the walls so narrow slivers of a tile
+        // cannot disappear between the old, widely spaced floor samples.
+        if (hasDeckMeshes && distance <= 14) {
+          const row = Math.floor(hitY);
+          const cell = Math.floor(hitX);
+          const floor = deckModels[row]?.[cell];
+          if (floor && floor !== lastFloor && !visibleDeck.has(floor)) {
+            visibleDeck.add(floor);
+            const ceiling = ceilingModels[row]?.[cell];
+            if (ceiling && liveRenderer?.hasMesh(ceiling.mesh)) visibleCeiling.add(ceiling);
+            if (floor.mesh === 'Gravity deck') showGravityRing = true;
+          }
+          lastFloor = floor;
+        }
         distance += 0.025;
         hitX = x + rayX * distance;
         hitY = y + rayY * distance;
@@ -1584,21 +1826,16 @@ const roomCards = [
         }
       }
       const correctedDistance = distance * projection;
-      if (hasDeckMeshes && column % 4 === 0) {
-        for (let depth = 0.15; depth < Math.min(distance, 14); depth += 0.39) {
-          const row = Math.floor(y + rayY * depth);
-          const column = Math.floor(x + rayX * depth);
-          const floor = deckModels[row]?.[column];
-          if (!floor) continue;
-          visibleDeck.add(floor);
-          const ceiling = ceilingModels[row]?.[column];
-          if (ceiling && liveRenderer?.hasMesh(ceiling.mesh)) visibleCeiling.add(ceiling);
-          if (floor.mesh === 'Gravity deck') showGravityRing = true;
-        }
-      }
+      // Split the ray at the doorway, not when the camera crosses the tile.
+      const gravityBoundary = chamberCenter + .5;
+      const crossing = rayY ? (gravityBoundary - y) / rayY : Infinity;
+      const throughAirlock = crossing >= 0 && crossing <= distance &&
+        Math.abs(x + crossing * rayX - airlockX) <= .5 && (zeroGravity ? rayY < 0 : rayY > 0);
+      const doorwayDepth = throughAirlock ? crossing * projection : Infinity;
+      const insideGravity = throughAirlock ? !zeroGravity : zeroGravity;
       const wallHeight = height / correctedDistance;
-      const ceilingHeight = zeroGravity ? 1.2 : 0.5;
-      const top = horizon - wallHeight * (ceilingHeight + 0.65 - eyeHeight);
+      const wallCeiling = insideGravity ? gravityRoof : 1.15;
+      const top = horizon - wallHeight * (wallCeiling - eyeHeight);
       const xEdge = Math.abs(hitX - Math.round(hitX));
       const yEdge = Math.abs(hitY - Math.round(hitY));
       const sideWall = xEdge < yEdge;
@@ -1608,27 +1845,31 @@ const roomCards = [
       const wall = tileAt(hitX, hitY);
       const hue = wall === 'D' ? 37 : wall === 'S' ? 342 : wall === 'C' ? 164 : wall === 'Z' ? 266 : 216;
       context.fillStyle = 'hsl(' + hue + ' 39% ' + light + '%)';
-      context.fillRect(column, top, 2, wallHeight * (ceilingHeight + 0.65));
+      context.fillRect(column, top, 2, wallHeight * (insideGravity ? gravityHeight : 1.15));
       const wallX = Math.floor(hitX);
       const wallY = Math.floor(hitY);
-      const bedpodWall = hasBedpodWalls && !sideWall ? bedpodWalls.get(`${wallX}:${wallY}`) : undefined;
       const sceneWallDepth = bedpodWall ? correctedDistance + 0.56 * projection / Math.max(0.15, Math.abs(rayY)) : correctedDistance;
       if (liveRenderer) {
         if (bedpodWall) visibleBulkheads.add(bedpodWall);
-        for (const bulkhead of bulkheadsByTile.get(`${wallX}:${wallY}`) ?? []) {
+        for (const bulkhead of bedpodWall ? [] : bulkheadsByTile.get(`${wallX}:${wallY}`) ?? []) {
           if (liveRenderer.hasMesh(bulkhead.mesh)) visibleBulkheads.add(bulkhead);
         }
       }
-      const insideGravity = 'zZ'.includes(tile);
       const bridgeWindow = !sideWall && wallY === 0 && hitX >= 10 && hitX < 15;
-      const loungeWindow = !sideWall && wallY === 9 && hitX >= 5 && hitX < 8;
-      const observatoryWindow = !sideWall && wallY === secondDeckStart && hitX >= 17 && hitX < 22;
-      const windowU = observatoryWindow ? (hitX - 17) / 5 : bridgeWindow ? (hitX - 10) / 5 : (hitX - 5) / 3;
+      const tvWall = wallY === 9 && rayY>0 && hitX >= 5 && hitX < 8;
+      if(tvWall){
+        tvVisible=true;
+        feed??=television();
+        if(hasTV)for(const part of televisionParts)visibleBulkheads.add(part);
+      }
+      const stationWindow = !sideWall && wallY === secondDeckStart && stationWindows.find(start => hitX >= start && hitX < start + 5);
+      const windowU = stationWindow ? (hitX - stationWindow) / 5 : bridgeWindow ? (hitX - 10) / 5 : (hitX - 5) / 3;
       const wallPanel = (wallX + wallY) % 3 === 0 ? materials.litHull : materials.hull;
-      const material = wall === 'D' || (!sideWall && isDeckHatchWall(wallX, wallY)) ? materials.hatch
-        : bridgeWindow || loungeWindow || observatoryWindow ? materials.window
+      const material = wall === 'D' ? materials.hatch
+        : tvWall ? materials.hull
+        : bridgeWindow || stationWindow ? materials.window
         : insideGravity ? materials.gravityHull : wallPanel;
-      const wallScreenHeight = wallHeight * (ceilingHeight + 0.65);
+      const wallScreenHeight = wallHeight * (insideGravity ? gravityHeight : 1.15);
       if (material === materials.window) {
         paintMaterial(column, top, wallScreenHeight, materials.hull, alongWall % 1);
         paintMaterial(column, top, wallScreenHeight * 0.66, materials.window, windowU);
@@ -1638,26 +1879,64 @@ const roomCards = [
       const shade = Math.min(0.66, correctedDistance * 0.055 + (sideWall ? 0.13 : 0));
       context.fillStyle = `rgba(4, 12, 22, ${shade})`;
       context.fillRect(column, top, 2, wallScreenHeight);
+      if(tvWall && !hasTV && feed){
+        const face=(9-y)/rayY;
+        const u=.5+(6.5-x-face*rayX)*1.4/1.6;
+        const scale=height/(face*projection);
+        const screenTop=horizon-(1.05-eyeHeight)*scale;
+        if(u>-.24&&u<1.24){
+          context.fillStyle='#152536';
+          context.fillRect(column,screenTop-.07*scale,2,1.04*scale);
+          if(u>=0&&u<1)context.drawImage(feed,Math.floor(u*feed.width),0,1,feed.height,
+            column,screenTop,2,.9*scale);
+        }
+      }
+
+      if (material === materials.window) {
+        // Follow the beveled inner edge of the window tile in the material atlas.
+        const edge = Math.min(windowU, 1 - windowU) * materialSize;
+        if (edge >= 5) {
+          const bevel = Math.max(0, 21 - edge);
+          const paneScale = wallScreenHeight * 0.66 / materialSize;
+          drawSkyColumn(context, column, angle + flight.yaw, projection, horizon,
+            top + (35 + bevel) * paneScale, top + (159 - bevel) * paneScale);
+        }
+      }
+
+      if (tile === 'z' && rayY < 0) {
+        const entranceDistance = (doorRow + 1 - y) / rayY;
+        const u = x + entranceDistance * rayX - doorColumn;
+        if (u >= 0 && u < 1 && entranceDistance <= distance + 0.025) {
+          const scale = height / (entranceDistance * projection);
+          const doorTop = horizon - (gravityHeight - eyeHeight) * scale;
+          if (!liveRenderer?.hasMesh('Airlock frame')) {
+            const inset = doorGap(1) * .44;
+            if (Math.abs(u - .5) >= inset) paintMaterial(column, doorTop, 1.15 * scale, materials.hatch, u);
+          }
+          paintMaterial(column, doorTop + 1.15 * scale, (hatchBase - 1.15) * scale, materials.hull, u);
+        }
+      }
 
       const runsAlongX = Math.abs(rayX) > Math.abs(rayY);
       const axis = runsAlongX ? x : y;
       const direction = (runsAlongX ? rayX : rayY) / projection;
       const step = 1 / Math.abs(direction);
       const firstBoundary = (direction > 0 ? Math.floor(axis) + 1 - axis : axis - Math.ceil(axis) + 1) * step;
-      const surfaceLimit = Math.min(12, correctedDistance);
+      const surfaceLimit = Math.min(12, correctedDistance, zeroGravity ? doorwayDepth : Infinity);
       let nextBoundary = firstBoundary;
       for (let depth = 0.05; depth < surfaceLimit;) {
         if (nextBoundary <= depth) nextBoundary += step;
-        const far = Math.min(nextBoundary, surfaceLimit);
+        const far = Math.min(nextBoundary, surfaceLimit, depth < doorwayDepth ? doorwayDepth : Infinity);
         const sampleX = x + rayX * (depth + far) / (2 * projection);
         const sampleY = y + rayY * (depth + far) / (2 * projection);
         const across = runsAlongX ? sampleY : sampleX;
         const u = across - Math.floor(across);
-        const headroom = ceilingHeight + 0.65 - eyeHeight;
+        const highCeiling = zeroGravity || depth >= doorwayDepth;
+        const headroom = (highCeiling ? gravityRoof : 1.15) - eyeHeight;
         const ceilingTop = horizon - height * headroom / depth;
         const ceilingBottom = horizon - height * headroom / far;
         const overhead = Math.floor(runsAlongX ? sampleX : sampleY) % 2 === 0;
-        const ceilingMaterial = insideGravity ? materials.gravityHull : overhead ? materials.ceilingLight : materials.hull;
+        const ceilingMaterial = highCeiling ? materials.gravityHull : overhead ? materials.ceilingLight : materials.hull;
         paintMaterial(column, ceilingTop, ceilingBottom - ceilingTop, ceilingMaterial, u);
         depth = far;
       }
@@ -1698,10 +1977,21 @@ const roomCards = [
 
       const depthColumn = column / 2;
       if (liveRenderer) {
-        const headroom = ceilingHeight + 0.65 - eyeHeight;
+        const headroom = (zeroGravity ? gravityHeight : 1.15) - eyeHeight;
         for (let row = 0; row < height; row++) {
           const slope = (row + 0.5 - horizon) / height;
-          const horizontalSurface = slope > 0 ? eyeHeight / slope : headroom / -slope;
+          let horizontalSurface = slope > 0 ? eyeHeight / slope : headroom / -slope;
+          if (throughAirlock && !zeroGravity && slope < 0 && horizontalSurface > doorwayDepth) {
+            horizontalSurface = (gravityRoof - eyeHeight) / -slope;
+          }
+          if (throughAirlock && upperView && slope > 0 && horizontalSurface > doorwayDepth) {
+            horizontalSurface = (eyeHeight - gravityFloor) / slope;
+          }
+          if (throughAirlock && zeroGravity) {
+            const z = eyeHeight - slope * doorwayDepth;
+            if (z >= 1.15 && z < hatchBase) horizontalSurface = Math.min(horizontalSurface, doorwayDepth);
+            if (z >= hatchBase && slope > 0) horizontalSurface = Math.min(horizontalSurface, (eyeHeight - hatchBase) / slope);
+          }
           modelOcclusion[row * depthColumns + depthColumn] = Math.min(sceneWallDepth, horizontalSurface, solidDepth[row]);
         }
       }
@@ -1870,36 +2160,37 @@ const roomCards = [
           continue;
         }
         const { playerCenter, playerWidth, playerTop, playerHeight } = layer.player;
-        const slice = Math.abs(column + 1 - playerCenter) / playerWidth;
-        const drawPart = (color: string, start: number, length: number) => {
-          context.fillStyle = color;
-          const top = playerTop + playerHeight * start;
-          const height = playerHeight * length;
-          context.fillRect(column, top, 2, height);
-          occludeModel(top, top + height, layer.depth);
-        };
-        if (slice < 0.35) {
-          drawPart('#f6b967', 0, 0.34);
-          drawPart('#283950', 0.12, 0.11);
-        }
-        drawPart('#d78238', 0.34, 0.41);
-        if (slice > 0.08 && slice < 0.37) {
-          drawPart('#b86b33', 0.75, 0.25);
+        const sprite = layer.player.sprite;
+        const slice = Math.floor(((column + 1 - playerCenter) / playerWidth + 0.5) * sprite.length);
+        // The four accessory rows sit above the helmet, keeping feet at floor level.
+        for (const run of sprite[slice] ?? []) {
+          const top = playerTop + playerHeight * (run.start - 4) / 24;
+          const bottom = top + playerHeight * run.length / 24;
+          context.fillStyle = run.color;
+          context.fillRect(column, Math.floor(top), 2, Math.ceil(bottom) - Math.floor(top));
+          occludeModel(top, bottom, layer.depth);
         }
       }
     }
     const models = liveRenderer?.draw(width, height, modelOcclusion, x, y, eyeHeight, heading,
       [...visibleModels, ...visibleBulkheads, ...visibleDeck, ...visibleCeiling,
-        ...(showGravityRing && liveRenderer.hasMesh(gravityRing.mesh) ? [gravityRing] : [])]);
+        ...(Math.abs(y - chamberCenter) < 14 && liveRenderer.hasMesh('Airlock frame') ? airlockModels(chamberCenter) : []),
+        ...(zeroGravity ? upperDoor.filter(part => liveRenderer.hasMesh(part.mesh)) : []),
+        ...(zeroGravity && liveRenderer.hasMesh('Airlock frame') ? airlockModels(chamberCenter, hatchBase) : []),
+        ...(upperView && showGravityRing ? sharedRoomModels.filter(part => liveRenderer.hasMesh(part.mesh)) : []),
+        ...(!upperView && showGravityRing && liveRenderer.hasMesh(gravityRing.mesh) ? [gravityRing] : [])], undefined, horizon,feed);
     if (models) context.drawImage(models, 0, 0);
+    const station = nearbyStation();
     if (furnitureButton) {
-      furnitureButton.hidden = !target && !restingOn;
-      if (restingOn) furnitureButton.textContent = furniture[restingOn].undo + ' (E)';
+      furnitureButton.classList.toggle('watch-prompt',!target&&!restingOn&&facingTV());
+      furnitureButton.hidden = !target && !restingOn && !station && !facingTV();
+      if (station) furnitureButton.textContent = station.name === 'Pilot' ? 'Take the helm (E)' : 'Use ' + station.name.toLowerCase() + ' turret (E)';
+      else if (restingOn) furnitureButton.textContent = furniture[restingOn].undo + ' (E)';
       else if (target) {
         const item = furniture[target.tile];
         const pod = podSigns.get(target.id);
         furnitureButton.textContent = (pod ? 'Enter ' + pod.name : activeFurniture.has(target.id) ? item.undo : item.action) + ' (E)';
-      }
+      } else if(facingTV()) furnitureButton.textContent='Watch TV (E)';
     }
     if (cookButton) {
       const action = cookingAction();
@@ -1910,7 +2201,7 @@ const roomCards = [
       cookButton.hidden = !action;
       if (action) cookButton.textContent = action + ' (R)';
     }
-    reticle?.classList.toggle('can-interact', Boolean(target || restingOn));
+    reticle?.classList.toggle('can-interact', Boolean(target || restingOn || station));
   }
 
   function showFeedback(message: string) {
@@ -2121,7 +2412,50 @@ const roomCards = [
     heldKnife.classList.remove('dragging');
   });
 
+  function nearbyStation() {
+    return stations.find(seat => Math.hypot(x - seat.x, y - seat.y) < 1.55);
+  }
+
+  function leaveStation() {
+    flight.exit();
+    seatedAt = undefined;
+    if (standingPosition) ({ x, y, heading } = standingPosition);
+    standingPosition = undefined;
+    interior?.focus();
+    drawView();
+    sendPositions();
+  }
+
+  function facingTV(){
+    return tvVisible && y>=5 && y<8.9 && Math.sin(heading)>.25 &&
+      Math.abs(x+(8.86-y)*Math.cos(heading)/Math.sin(heading)-6.5)<.88;
+  }
   function interact() {
+    if(!target&&!restingOn&&facingTV()){
+      document.querySelector<HTMLButtonElement>('[data-watch-tv]')?.click();
+      return;
+    }
+    if (target?.tile === 'R' && !restingOn) {
+      releaseKeys();
+      if (hologram?.hidden) toggleHologram();
+      multiplayer.closest('details')!.open = true;
+      const control = chat.hidden ? peerCode : chatMessage;
+      control.focus();
+      control.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    const station = nearbyStation();
+    if (station) {
+      releaseKeys();
+      standingPosition = { x, y, heading };
+      seatedAt = station.name;
+      x = station.x;
+      y = station.y;
+      heading = -Math.PI / 2;
+      flight.enter(station.name);
+      sendPositions();
+      return;
+    }
     if (restingOn) {
       const wasSleeping = restingOn === 'B';
       restingOn = undefined;
@@ -2131,6 +2465,7 @@ const roomCards = [
         standingPosition = undefined;
       }
       if (sleepView) sleepView.hidden = true;
+      if (wasSleeping) interior?.focus();
       showFeedback(wasSleeping ? 'You woke up.' : 'You stood up.');
     } else if (target) {
       const { tile, id } = target;
@@ -2139,6 +2474,7 @@ const roomCards = [
         if (tile === 'B') {
           if (sleepPodName) sleepPodName.textContent = podSigns.get(id)?.name ?? 'Sleep pod';
           if (sleepView) sleepView.hidden = false;
+          sleepView?.querySelector<HTMLButtonElement>('[data-suit][aria-pressed="true"]')?.focus();
         } else {
           const seat = seating.find((item) => item.id === id);
           if (seat) {
@@ -2156,6 +2492,7 @@ const roomCards = [
         const hostLink = hosting ? undefined : [...connections.values()][0];
         if (hostLink?.open) hostLink.send({ x, y, action: id, active });
         else setFurniture(id, active);
+        if (id === coffeeTableDisplay.id && active) watchTV();
         const names: Record<string, string> = { T: 'Table display', I: 'Island lights', C: 'Drawer', F: 'Fridge', O: 'Oven' };
         const isDoor = 'CFO'.includes(tile);
         showFeedback(names[tile] + (isDoor ? (active ? ' open.' : ' closed.') : (active ? ' on.' : ' off.')));
@@ -2172,26 +2509,53 @@ const roomCards = [
 
   function translate(dx: number, dy: number) {
     const clearance = 0.16;
+    const chamberCenter = chamberCenterAt(y);
+    const inChamber = tileAt(x, y) === 'D';
+    if (inChamber && airlockTravel !== airlockTarget) return;
+    const previousY = y;
     if ([-clearance, clearance].every((offset) => !isWall(x + dx + Math.sign(dx) * clearance, y + offset))) {
       x += dx;
     } else {
       driftX = 0;
     }
-    if ([-clearance, clearance].every((offset) => !isWall(x + offset, y + dy + Math.sign(dy) * clearance))) {
+    const boundary = chamberCenter + .5;
+    const belowLintel = altitude <= .35 || altitude >= hatchBase || y + dy >= boundary + clearance;
+    if (belowLintel && [-clearance, clearance].every((offset) => !isWall(x + offset, y + dy + Math.sign(dy) * clearance))) {
       y += dy;
+      // Only change map coordinates across the upstairs threshold. Heading,
+      // lateral position and momentum are continuous through the opening.
+      if (previousY >= doorRow + 1 && y < doorRow + 1 && altitude >= hatchBase) {
+        y += roomOffset;
+        altitude = driftZ = 0;
+      } else if (previousY < upperGravityStart && y >= upperGravityStart) {
+        y -= roomOffset;
+        altitude = hatchBase;
+      }
+      if (tileAt(x, y) === 'D' && airlockTravel === airlockTarget &&
+          Math.abs(previousY - y) < 1 && (previousY - chamberCenter) * (y - chamberCenter) <= 0 && dy * airlockTravel < 0) {
+        airlockTarget = -airlockTravel;
+        driftX = driftY = driftZ = 0;
+        showFeedback('Cycling both airlocks...');
+        startAnimation();
+      }
     } else {
       driftY = 0;
     }
   }
 
   function move(key: string, elapsed: number) {
-    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    if (key === 'lookUp' || key === 'lookDown') {
+      const delta = (key === 'lookUp' ? 1 : -1) * elapsed * 1.7;
+      lookOffset = Math.max(-0.45, Math.min(0.45, lookOffset + delta));
+    } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
       heading += (key === 'ArrowLeft' ? -2.2 : 2.2) * elapsed;
     } else if (!inZeroGravity() && !restingOn) {
       const angle = movementAngles.get(key);
       if (angle === undefined) return;
       const step = 2.6 * elapsed;
       translate(Math.cos(heading + angle) * step, Math.sin(heading + angle) * step);
+      // Carry a held walking key through the airlock as one zero-G push.
+      if (inZeroGravity()) pushMovement(key);
     }
   }
 
@@ -2204,10 +2568,12 @@ const roomCards = [
     const elapsed = Math.min((time - lastTime) / 1000, 0.04);
     lastTime = time;
     for (const direction of new Set(heldKeys.values())) move(direction, elapsed);
-    if (inZeroGravity() && (driftX || driftY)) translate(driftX * elapsed, driftY * elapsed);
-    if (!inZeroGravity()) driftX = driftY = 0;
+    advanceDrift(elapsed);
+    advanceAirlock(elapsed);
     drawView();
-    if (heldKeys.size || driftX || driftY) frame = requestAnimationFrame(animate);
+    if (frame === undefined && (heldKeys.size || driftX || driftY || driftZ || airlockTravel !== airlockTarget)) {
+      frame = requestAnimationFrame(animate);
+    }
   }
 
   function startAnimation() {
@@ -2218,7 +2584,7 @@ const roomCards = [
 
   function holdDirection(source: string, direction: string) {
     if (pushMovement(direction)) return;
-    const wasIdle = heldKeys.size === 0 && frame === undefined;
+    const wasIdle = heldKeys.size === 0;
     heldKeys.set(source, direction);
     if (wasIdle) {
       move(direction, 1 / 60);
@@ -2227,25 +2593,51 @@ const roomCards = [
     startAnimation();
   }
 
-  function push(angle: number) {
+  function advanceDrift(elapsed: number) {
+    // Preserve an incoming zero-G push until the chamber catches the player.
+    const chamberCenter = chamberCenterAt(y);
+    const enteringLock = tileAt(x, y) === 'D' && driftY < 0 && y > chamberCenter;
+    if (inZeroGravity() || enteringLock) {
+      if (driftX || driftY) translate(driftX * elapsed, driftY * elapsed);
+      altitude = Math.max(0, Math.min(maxAltitude, altitude + driftZ * elapsed));
+      if (altitude === 0 || altitude === maxAltitude) driftZ = 0;
+    }
+    if (!inZeroGravity()) {
+      altitude = driftZ = 0;
+      if (tileAt(x, y) !== 'D' || y <= chamberCenterAt(y) || driftY >= 0) driftX = driftY = 0;
+    }
+  }
+
+  function push(angle: number, slope = lookOffset) {
     if (!inZeroGravity()) return;
-    driftX = Math.cos(angle) * 2.8;
-    driftY = Math.sin(angle) * 2.8;
+    // The center ray rises by lookOffset units per horizontal unit.
+    const speed = 2.8 / Math.hypot(1, slope);
+    driftX = Math.cos(angle) * speed;
+    driftY = Math.sin(angle) * speed;
+    driftZ = slope * speed;
     if (Math.abs(driftX) < 0.001) driftX = 0;
     if (Math.abs(driftY) < 0.001) driftY = 0;
     startAnimation();
   }
 
   function pushMovement(direction: string) {
+    if (inZeroGravity() && (direction === 'rise' || direction === 'descend')) {
+      driftX = driftY = 0;
+      driftZ = direction === 'rise' ? 1.6 : -1.6;
+      startAnimation();
+      return true;
+    }
     const angle = movementAngles.get(direction);
     if (angle === undefined || !inZeroGravity()) return false;
-    push(heading + angle);
+    const slope = angle === 0 ? lookOffset : angle === Math.PI ? -lookOffset : 0;
+    push(heading + angle, slope);
     return true;
   }
 
   function releaseKeys() {
     heldKeys.clear();
-    driftX = driftY = 0;
+    driftX = driftY = driftZ = 0;
+    if (airlockTarget !== airlockTravel) return;
     if (frame !== undefined) cancelAnimationFrame(frame);
     frame = undefined;
   }
@@ -2258,39 +2650,33 @@ const roomCards = [
     drawView();
   });
   function canOpenGravityAirlock() {
-    return !doorOpen && Math.hypot(x - doorColumn - 0.5, y - doorRow - 0.5) <= 1.6;
+    const chamberCenter = chamberCenterAt(y);
+    if (airlockTravel !== airlockTarget || (altitude > .35 && altitude < hatchBase) || restingOn) return false;
+    const distance = Math.hypot(x - airlockX, y - chamberCenter);
+    if (tileAt(x, y) === 'D') return Math.abs(y - chamberCenter) < .24 && !driftY;
+    return distance <= 1.6 && doorGap(Math.sign(y - chamberCenter)) === 0;
   }
 
-  function canTransferDeck() {
-    if (restingOn) return false;
-    const upstairs = y >= secondDeckStart;
-    if (!upstairs && !inZeroGravity()) return false;
-    const hatch = upstairs ? upperHatch : gravityHatch;
-    return Math.hypot(x - hatch.x, y - hatch.y) <= 0.83;
-  }
-
-  function transferDeck() {
-    if (!canTransferDeck()) return;
-    const upstairs = y >= secondDeckStart;
-    const destination = upstairs ? gravityHatch : upperHatch;
-    releaseKeys();
-    x = destination.x;
-    y = destination.y;
-    heading = -Math.PI / 2;
-    showFeedback(upstairs ? 'Returned to the zero-gravity room.' : 'Arrived on Deck 2.');
-    drawView();
-    sendPositions();
+  function advanceAirlock(elapsed: number) {
+    const delta = airlockTarget - airlockTravel;
+    if (!delta) return;
+    const step = elapsed * 2.4;
+    if (Math.abs(delta) <= step) airlockTravel = airlockTarget;
+    else if (airlockTravel * delta < 0 && Math.abs(airlockTravel) <= step) airlockTravel = 0;
+    else airlockTravel += Math.sign(delta) * step;
   }
 
   function openGravityAirlock() {
     if (!canOpenGravityAirlock()) return;
+    const chamberCenter = chamberCenterAt(y);
     const doorHadFocus = document.activeElement === gravityAirlock;
-    doorOpen = true;
+    airlockTarget = tileAt(x, y) === 'D' ? -airlockTravel : Math.sign(y - chamberCenter);
+    startAnimation();
     drawView();
     if (doorHadFocus) (hologram?.hidden ? hologramRestore : hologramToggle)?.focus({ preventScroll: true });
   }
   gravityAirlock?.addEventListener('click', openGravityAirlock);
-  deckTransferButton?.addEventListener('click', transferDeck);
+
   if (canvas) new ResizeObserver(drawView).observe(canvas);
   furnitureButton?.addEventListener('click', interact);
   cookButton?.addEventListener('click', cook);
@@ -2313,7 +2699,7 @@ const roomCards = [
       return;
     }
     if (!inZeroGravity()) {
-      if (target || restingOn) {
+      if (target || restingOn || nearbyStation()) {
         const bounds = canvas.getBoundingClientRect();
         if (Math.abs(event.clientX - bounds.left - bounds.width / 2) <= 24 &&
             Math.abs(event.clientY - bounds.top - bounds.height / 2) <= 24) interact();
@@ -2334,15 +2720,25 @@ const roomCards = [
   interior?.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey ||
       event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
+    if (flight.active) return flight.key(event);
+    if (restingOn === 'B' && event.key.toLowerCase() !== 'e') return;
     if (event.key.toLowerCase() === 'h') {
       event.preventDefault();
       if (!event.repeat) toggleHologram();
       return;
     }
-    const turnArrow = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+    if (arcade.open && !hologram?.hidden) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        arcade.open = false;
+        arcade.querySelector('summary')?.focus();
+      }
+      return;
+    }
+    const turnArrow = event.key.startsWith('Arrow');
     if (!turnArrow && event.target instanceof HTMLElement &&
         event.target.closest('.multiplayer, .hologram-settings, .wrist-directions')) return;
-    if (event.key.toLowerCase() === 'e' && (target || restingOn)) {
+    if (event.key.toLowerCase() === 'e' && (target || restingOn || nearbyStation() || facingTV())) {
       event.preventDefault();
       if (!event.repeat) interact();
       return;
@@ -2352,17 +2748,18 @@ const roomCards = [
       if (!event.repeat) openGravityAirlock();
       return;
     }
-    if (event.key.toLowerCase() === 'e' && canTransferDeck()) {
-      event.preventDefault();
-      if (!event.repeat) transferDeck();
-      return;
-    }
     if (event.key.toLowerCase() === 'r' && cookingAction()) {
       event.preventDefault();
       if (!event.repeat) cook();
       return;
     }
-    const direction = keys[event.key.toLowerCase()] ?? event.key;
+    if (inZeroGravity() && (event.key === ' ' || event.key.toLowerCase() === 'c')) {
+      event.preventDefault();
+      if (!event.repeat) pushMovement(event.key === ' ' ? 'rise' : 'descend');
+      return;
+    }
+    const direction = event.key === 'ArrowUp' ? 'lookUp' : event.key === 'ArrowDown' ? 'lookDown'
+      : keys[event.key.toLowerCase()] ?? event.key;
     if (!turnArrow && !movementAngles.has(direction)) return;
     event.preventDefault();
     if (event.repeat) return;
@@ -2373,6 +2770,7 @@ const roomCards = [
   });
   window.addEventListener('blur', releaseKeys);
   interior?.addEventListener('close', () => {
+    if (flight.active) leaveStation();
     releaseKeys();
     window.clearInterval(clockTimer);
   });
@@ -2435,9 +2833,31 @@ const roomCards = [
     drawSuitArm();
     drawView();
   }).catch((error: unknown) => console.error('Could not load the ship’s 3D models', error));
+  if(location.search==='?lounge'){
+    x=6.5;
+    y=6.55;
+    heading=Math.PI/2;
+    airlock?.click();
+  }
 </script>
 
 <style>
+  #watch-tv {width:96vw;height:94dvh;margin:auto;padding:1rem;background:#030819;color:#abfbff;border:2px solid #59d8e0;border-radius:1rem}
+  #watch-tv[open] {display:grid;grid-template-rows:auto minmax(0,1fr)}
+  #watch-tv header {display:flex;align-items:center;justify-content:space-between}
+  #watch-tv :global(canvas) {width:100%;height:100%;object-fit:contain}
+  #watch-tv::backdrop {background:#010914ec}
+  #race {
+    margin:auto; padding:clamp(5px,1vw,16px);
+    width:96vw; height:92dvh; max-width:none; max-height:none; box-sizing:border-box;
+    background:#061520; color:#e3fbff; border:2px solid #57d9dd; border-radius:1rem;
+    text-align:center; font:600 clamp(12px,1.15vw,18px) system-ui;
+  }
+  #race[open] {display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:.5rem}
+  #race header {display:flex;align-items:center;justify-content:space-around}
+  #race p {margin:0}
+  #race .road :global(canvas) {width:100%;height:100%;object-fit:contain}
+  #race::backdrop {background:#010914ee}
   .multiplayer, .hologram-settings, .wrist-directions {
     margin-top: 0.5rem;
     padding-top: 0.45rem;
@@ -2522,6 +2942,7 @@ const roomCards = [
       radial-gradient(circle at 63px 71px, #8faac9 1px, transparent 2px) 0 0 / 109px 157px,
       radial-gradient(ellipse at 50% 48%, #263866, transparent 66%);
   }
+  #play-now {background:#79f8de;color:#061520;border-radius:2rem;padding:.75em 2em;font:bold 1.2rem system-ui}
   h1 {
     margin: 0;
     font-size: clamp(1.65rem, 5vw, 3.25rem);
@@ -2663,6 +3084,8 @@ const roomCards = [
     background: #080e24dc;
   }
   .wrist-display {
+    --arm-width: clamp(22.5rem, min(120vw, 125dvh), 54.6875rem);
+    --panel-bottom: max(4.25rem, calc(2.5rem + var(--arm-width) * 0.05));
     position: absolute;
     right: clamp(0.75rem, 6vw, 5rem);
     bottom: 4.5rem;
@@ -2673,10 +3096,10 @@ const roomCards = [
   .hologram {
     position: absolute;
     z-index: 1;
-    inset: auto 1rem 4.25rem auto;
+    inset: auto 1rem var(--panel-bottom) auto;
     box-sizing: border-box;
     width: min(calc(12rem * var(--hologram-width, 1)), calc(100vw - 4rem));
-    height: calc(max(7rem, 100svh - 10rem) * var(--hologram-height, 0.7));
+    height: calc(max(7rem, 100svh - 5.75rem - var(--panel-bottom)) * var(--hologram-height, 0.7));
     overflow: auto;
     pointer-events: auto;
     padding: 0.55rem;
@@ -2690,6 +3113,33 @@ const roomCards = [
     opacity: var(--hologram-opacity, 1);
   }
   .hologram:has(.multiplayer[open], .hologram-settings[open]) > :not(details, .wrist-clock, .room-name) { display: none; }
+  .hologram:has(:global(.arcade[open])) {
+    width: min(18rem, calc(100vw - 4rem));
+    height: min(34rem, calc(100dvh - 5rem - var(--panel-bottom)));
+    background: #092739f7;
+  }
+  .hologram:has(:global(.arcade[open])) > :not(:global(.arcade), .room-name, #lounge-size) { display: none; }
+  #lounge-size, #tv-open {
+    padding: .4rem .6rem;
+    border: 1px solid #57bbcf;
+    border-radius: .4rem;
+    background: #10374c;
+    color: #e1fdff;
+    cursor: pointer;
+  }
+  .hologram:has(#lounge-size[aria-pressed="true"], :global(.arcade:not([hidden]) dialog[open])) {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: 85vw;
+    height: 85dvh;
+    z-index: 20;
+  }
+  .hologram:has(#lounge-size:not([hidden])):has(:global(.arcade dialog[open])) {
+    width: calc(100vw * var(--game-width, .85));
+    height: calc(100dvh * var(--game-height, .85));
+  }
+  .hologram:has(:global(.arcade dialog[open])) > :is(#lounge-size, .room-name) { display: none; }
   .hologram h3, .hologram p { margin: 0 0 0.25rem; font-size: inherit; }
   .wrist-clock {
     display: flex;
@@ -2728,17 +3178,17 @@ const roomCards = [
   }
   .spacesuit-arm {
     position: absolute;
-    top: 6.65rem;
-    left: clamp(-5rem, -7vw, -2.5rem);
-    width: 19rem;
-    height: 3.7rem;
-    transform: rotate(24deg) scale(1.75);
-    transform-origin: left center;
+    /* Anchor the projected wrist screen while the model scales around it. */
+    right: clamp(4rem, min(19vw, 22dvh), 8.75rem);
+    bottom: 2.25rem;
+    width: var(--arm-width);
+    aspect-ratio: 4;
+    transform: translate(62.5%, 53%) rotate(24deg);
+    transform-origin: 37.5% 47%;
     transition: transform 420ms cubic-bezier(.22, .75, .25, 1);
-    border: 3px solid transparent;
   }
   .spacesuit-arm[data-lowered] {
-    transform: translate(7rem, 16rem) rotate(49deg) scale(1.75);
+    transform: translate(62.5%, calc(150% + 10rem)) rotate(49deg);
   }
   .hologram-restore {
     position: absolute;
@@ -2752,8 +3202,9 @@ const roomCards = [
   }
   .spacesuit-arm .hologram-toggle {
     position: absolute;
-    left: 3.3rem;
-    top: -0.4rem;
+    left: 37.5%;
+    top: 47%;
+    transform: translate(-50%, -50%);
     width: 2.75rem;
     height: 2.75rem;
     padding: 0;
@@ -2765,22 +3216,18 @@ const roomCards = [
     box-shadow: inset 0 0 0 1px #d5ffffa0, 0 0.17rem 0 #162b3c, 0 0 0.65rem #59eaffaa;
   }
   .spacesuit-arm:has(.suit-model:not([hidden])) .hologram-toggle {
-    left: 4.1rem;
-    top: 1.5rem;
-    transform: translate(-50%, -50%);
     border: 0;
     background: none;
     color: #a9ffff;
-    font-size: 0.75rem;
+    font-size: clamp(0.7rem, min(2.6vw, 2.6dvh), 1.5rem);
     box-shadow: none;
     text-shadow: 0 0 0.25rem #5df2ff;
   }
   .suit-model {
     position: absolute;
-    left: -5.3rem;
-    top: -1.4rem;
-    width: 25rem;
-    height: 6.25rem;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     pointer-events: none;
   }
   .interior:has(.sleep-view:not([hidden])) .wrist-display { visibility: hidden; }
@@ -2825,16 +3272,57 @@ const roomCards = [
   @media (prefers-reduced-motion: reduce) {
     .held-knife.chopping { animation: none; }
   }
+  .flight-panel:not([hidden]) {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    background: #06172b;
+  }
+  .flight-panel canvas { width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+  .flight-controls, .helm-controls { display: flex; gap: .45rem; align-items: center; justify-content: center; flex-wrap: wrap; }
+  .flight-controls { padding: .5rem; border-top: 1px solid #478993; }
+  .flight-controls button { padding: .5rem; touch-action: none; }
+  .flight-panel[data-mode="Pilot"] .gun-help, .flight-panel:not([data-mode="Pilot"]) .helm-controls { display: none; }
+  .flight-panel[data-mode="Pilot"] canvas { cursor: default; }
   .sleep-view:not([hidden]) {
     position: absolute;
     inset: 0;
+    z-index: 4;
+    display: grid;
+    place-items: safe center;
+    overflow: auto;
+    background: radial-gradient(ellipse at center, #182539, #040713 75%);
+  }
+  .locker {
+    position: relative;
     z-index: 1;
     display: grid;
-    align-content: center;
-    justify-items: center;
-    padding-bottom: 38vh;
-    background: radial-gradient(ellipse at center, #182539, #040713 75%);
-    pointer-events: none;
+    grid-template-columns: 2fr 3fr;
+    align-items: center;
+    gap: clamp(0.5rem, 3vw, 2rem);
+    width: min(90vw, 32rem);
+    padding: clamp(0.6rem, 3vw, 1.5rem);
+    box-sizing: border-box;
+    border: 1px solid #83daed88;
+    border-radius: 1rem;
+    background: #081428ed;
+    text-align: left;
+  }
+  .locker > div:first-child { text-align: center; }
+  .locker small { color: #83daed; text-transform: uppercase; letter-spacing: 0.14em; }
+  .locker h3 { margin: 0.2rem 0 0.8rem; font-size: 1.4rem; }
+  .crew-preview { width: min(100%, 9rem); image-rendering: pixelated; }
+  .swatches, .hat-options { display: grid; gap: 0.45rem; margin: 0.5rem 0 1rem; }
+  .swatches { grid-template-columns: repeat(6, 1fr); }
+  .hat-options { grid-template-columns: 1fr 1fr; }
+  .locker button { padding: 0.35rem 0.1rem; min-height: 2rem; font-size: 0.9rem; border: 1px solid #83daed66; }
+  .locker button[aria-pressed="true"] { box-shadow: 0 0 0 2px #fff; border-color: #091325; }
+  .hat-options button[aria-pressed="true"] { background: #266383; }
+  .locker .wake { width: 100%; background: #ffd083; color: #101c33; font-weight: bold; }
+  @media (max-width: 480px) {
+    .swatches { grid-template-columns: repeat(3, 1fr); }
   }
   .sleep-view p { position: relative; z-index: 1; margin: 0.2rem; }
   .sleep-pod-name { color: #e6c6a1; font-weight: bold; }
@@ -2909,7 +3397,7 @@ const roomCards = [
     .dream-ship { left: 49%; top: 20%; }
   }
   .room-name { font-weight: bold; }
-  .gravity-airlock, .deck-transfer {
+  .gravity-airlock {
     position: absolute;
     z-index: 2;
     left: 50%;
@@ -2924,6 +3412,7 @@ const roomCards = [
     transform: translateX(-50%);
   }
   .furniture-action { top: 55%; }
+  .furniture-action.watch-prompt { top:auto; bottom:12%; }
   .cook-panel { margin: 0.4rem 0 0.6rem; }
   .cook-objective { font-weight: bold; }
   .cook-panel .cook-action { width: 100%; padding: 0.35rem; }

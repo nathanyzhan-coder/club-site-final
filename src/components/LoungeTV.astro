@@ -1,0 +1,199 @@
+﻿<dialog id="lounge-tv" aria-label="Living room TV">
+  <header>
+    <strong>TV · 4 players</strong>
+    <button data-watch-tv>Watch TV</button>
+    <button data-game="1">Crazy Drive</button>
+    <button data-race hidden>Lobby race</button>
+    <button data-game="2">Lab Bros</button>
+    <button data-game="4">Dungeon Escape</button>
+    <div id="tv-picks" hidden></div>
+    <button id="tv-pause" disabled>Pause</button>
+    <button id="tv-restart" disabled>Rematch</button>
+    <form method="dialog"><button>Exit TV</button></form>
+  </header>
+  <p class="message" role="status">Pick a game to play together on one keyboard or with controllers.</p>
+  <div class="screens"></div>
+  <footer>
+    {['WASD · E','TFGH · Y','IJKL · O','Arrows · /'].map((keys,i) => <span>P{i+1} · {keys}</span>)}
+  </footer>
+</dialog>
+
+<script>
+  import { publishLocal } from '../lib/television';
+  let broadcastAt=0;
+  import { createGame, games, picker, type Mode } from '../lib/tv-games';
+  let game: ReturnType<typeof createGame> | undefined;
+  const tv = document.querySelector<HTMLDialogElement>('#lounge-tv')!;
+  const playNow = document.querySelector<HTMLButtonElement>('#play-now')!;
+  playNow.onclick = () => { if (!tv.open) tv.showModal(); };
+  const launch = new URLSearchParams(location.search).get('play');
+  const screens = tv.querySelector<HTMLElement>('.screens')!;
+  const message = tv.querySelector<HTMLElement>('.message')!;
+  const pause = tv.querySelector<HTMLButtonElement>('#tv-pause')!;
+  const restart = tv.querySelector<HTMLButtonElement>('#tv-restart')!;
+  const bindings = ['WASDE','TFGHY','IJKLO'].map(row => [...row].map(k => 'Key' + k));
+  bindings.push(['ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Slash']);
+  const arrows = bindings[3].slice(0,4);
+  const pressed = new Set<string>();
+  const attackKeys = ['Space','KeyR','KeyU','Period'];
+  const attacks = new Set<number>();
+  const actions = new Set<number>();
+  const lastAction = [false,false,false,false];
+  const welcome = message.textContent;
+  let mode: Mode = 1, animation = 0;
+  let paused = false;
+
+  const picks = tv.querySelector<HTMLElement>('#tv-picks')!;
+  const chosen = {1:[],2:[0,0,0,0],4:[0,1,2,3]};
+  function reset() {
+    publishLocal();
+    picks.hidden=true;
+    picks.replaceChildren();
+    game = undefined;
+    cancelAnimationFrame(animation);
+    screens.replaceChildren();
+    pressed.clear();
+    actions.clear();
+    attacks.clear();
+    lastAction.fill(false);
+    paused = false;
+    pause.textContent = 'Pause';
+    pause.disabled = restart.disabled = true;
+  }
+  function togglePause() {
+    if (pause.disabled) return;
+    paused = !paused;
+    pressed.clear();
+    actions.clear();
+    attacks.clear();
+    game?.resetClock();
+    pause.textContent = paused ? "Resume" : "Pause";
+  }
+  function play(choice: Mode) {
+    reset();
+    mode = choice;
+    tv.querySelectorAll('footer span').forEach((span,i)=>{
+      const keys=['WASD','TFGH','IJKL','Arrows'][i];
+      const ability=['E','Y','O','/'][i];
+      const attack=['Space','R','U','Period'][i];
+      span.textContent='P'+(i+1)+' \u00b7 '+keys+' \u00b7 '+(mode===4?attack+' attack / '+ability+' ability':ability);
+    });
+    tv.querySelectorAll<HTMLButtonElement>('[data-game]').forEach(button =>
+      button.setAttribute('aria-pressed', String(Number(button.dataset.game) === mode)));
+    if (mode!==1) {
+      picks.hidden=false;
+      message.textContent=mode===2?'Choose a superpower for each player.':'Choose a hero for each player.';
+      const preview=()=>{
+        screens.replaceChildren();
+        game=createGame(screens,mode,4,0,chosen[mode]);
+        game.preview();
+      };
+      chosen[mode].forEach((value,i)=>picks.append(picker(mode,i+1,value,n=>{
+        chosen[mode][i]=n;
+        preview();
+      })));
+      const start=document.createElement('button');
+      start.textContent='Start game';
+      start.onclick=()=>{picks.hidden=true;begin();pause.focus();};
+      picks.append(start);
+      preview();
+      return;
+    }
+    game = createGame(screens, mode);
+    begin();
+  }
+  function begin() {
+    game?.resetClock();
+    message.textContent = games[mode].tip;
+    pause.disabled = restart.disabled = false;
+    tick();
+  }
+  function tick() {
+    if (!paused) {
+      const pads = Array.from(navigator.getGamepads?.() ?? []).filter(p => p !== null);
+      const players = bindings.map((row,i) => {
+        const pad = pads[i];
+        const down = (n: number) => !!pad?.buttons[n]?.pressed;
+        const x = pad?.axes[0] ?? 0, y = pad?.axes[1] ?? 0;
+        const directions = [y < -.4 || down(12), x < -.4 || down(14), y > .4 || down(13), x > .4 || down(15)];
+        const button = down(0);
+        const action = actions.has(i) || (button && !lastAction[i]);
+        lastAction[i] = button;
+        const attack = mode===4 && (attacks.has(i)||pressed.has(attackKeys[i])||down(2));
+        return { attack, keys: arrows.filter((_,j) => pressed.has(row[j]) || directions[j]), action };
+      });
+      actions.clear();
+      attacks.clear();
+      const result = game?.frame(players);
+      const now=performance.now();
+      if(game && now>=broadcastAt){
+        publishLocal({mode,picks:mode===1?[0,0,0,0]:chosen[mode],frame:game.snapshot()});
+        broadcastAt=now+65;
+      }
+      if (result) {
+        publishLocal();
+        message.textContent = result;
+        pause.disabled = true;
+        return;
+      }
+    }
+    animation = requestAnimationFrame(tick);
+  }
+  tv.addEventListener('keydown', event => {
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.target instanceof HTMLSelectElement) return;
+    const attacker = attackKeys.indexOf(event.code);
+    if (mode===4 && attacker>=0 && !pause.disabled && !paused) {
+      event.preventDefault();
+      pressed.add(event.code);
+      if (!event.repeat) attacks.add(attacker);
+      return;
+    }
+    const i = bindings.findIndex(row => row.includes(event.code));
+    if (i < 0) return;
+    event.preventDefault();
+    if (paused || pause.disabled) return;
+    pressed.add(event.code);
+    if (!event.repeat && event.code === bindings[i][4]) actions.add(i);
+  });
+  tv.addEventListener('keyup', event => pressed.delete(event.code));
+  window.addEventListener('blur', () => { if (tv.open && !paused) togglePause(); });
+  tv.querySelectorAll<HTMLButtonElement>('[data-game]').forEach(button =>
+    button.addEventListener('click', () => play(Number(button.dataset.game) as Mode)));
+  pause.onclick = togglePause;
+  restart.onclick = () => play(mode);
+  if (launch !== null) {
+    playNow.click();
+    if (launch === '1' || launch === '2' || launch === '4') play(Number(launch) as Mode);
+  }
+  tv.addEventListener('close', () => {
+    reset();
+    tv.querySelectorAll('footer span').forEach((span,i)=>{
+      span.textContent='P'+(i+1)+' \u00b7 '+['WASD \u00b7 E','TFGH \u00b7 Y','IJKL \u00b7 O','Arrows \u00b7 /'][i];
+    });
+    message.textContent = welcome;
+    tv.querySelector('[aria-pressed="true"]')?.removeAttribute('aria-pressed');
+  });
+</script>
+
+<style>
+  #lounge-tv {
+    box-sizing:border-box; width:98vw; height:96dvh; max-width:none; max-height:none;
+    margin:auto; padding:clamp(5px,1vw,16px); background:#061520; color:#e3fbff;
+    border:2px solid #57d9dd; border-radius:1rem; font:600 clamp(12px,1.15vw,18px) system-ui;
+  }
+  #lounge-tv[open] {display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:.45rem}
+  #lounge-tv::backdrop {background:#010914da}
+  header,footer {display:flex;align-items:center;justify-content:space-around;gap:.3rem;flex-wrap:wrap}
+  button {font:inherit;padding:.4em .65em;border:1px solid #448399;border-radius:.5em;color:inherit;background:#11354a;cursor:pointer}
+  button[aria-pressed=true],button:hover:enabled {color:#03131f;background:#79f8de}
+  button:disabled {opacity:.5}
+  .message {margin:0;text-align:center;color:#b7dbec}
+  #tv-picks:not([hidden]) {display:flex;flex-wrap:wrap;justify-content:center;gap:.3em}
+  #tv-picks :global(select),#tv-picks :global(button) {font:inherit;color:#e3fbff;background:#11354a;border:1px solid #448399;padding:.4em;border-radius:.5em}
+  #tv-picks :global(button) {background:#79f8de;color:#061520;cursor:pointer}
+  .screens {min-height:0;min-width:0}
+  .screens :global(canvas) {width:100%;height:100%;object-fit:contain}
+  footer span {border-bottom:2px solid #67cee0;padding:.2em}
+</style>
+

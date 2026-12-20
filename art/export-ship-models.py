@@ -30,6 +30,30 @@ bpy.context.view_layer.update()
 model_origins = {name: (index * 6, 0, 0) for index, name in enumerate(names)}
 model_origins.update({name: (x, y, 0) for name, (x, y) in structure_origins.items()})
 model_origins.update(ceiling_origins)
+# Both airlock ends use the same frame and two independently sliding leaves.
+airlock_parts = ["Airlock frame", "Airlock left", "Airlock right"]
+with bpy.data.libraries.load(str(root / "art" / "ship-airlock.blend"), link=False) as (_, target):
+    target.collections = airlock_parts.copy()
+for collection in target.collections:
+    bpy.context.scene.collection.children.link(collection)
+    model_origins[collection.name] = (0, 0, 0)
+with bpy.data.libraries.load(str(root / "art" / "ship-reactor.blend"), link=False) as (_, target):
+    target.collections = ["Plasma reactor", "Turret sight"]
+for collection in target.collections:
+    bpy.context.scene.collection.children.link(collection)
+    model_origins[collection.name] = (4 if collection.name == "Turret sight" else 0, 0, 0)
+deck_one_origins = {"Cargo rack": (0, 0, 0), "Radio desk": (3, 0, 0)}
+with bpy.data.libraries.load(str(root / "art" / "ship-deck-one.blend"), link=False) as (_, target):
+    target.collections = list(deck_one_origins)
+for collection in target.collections:
+    bpy.context.scene.collection.children.link(collection)
+model_origins.update(deck_one_origins)
+with bpy.data.libraries.load(str(root / "art" / "ship-tv.blend"), link=False) as (_, target):
+    target.collections = ["Lounge TV", "Lounge screen"]
+for collection in target.collections:
+    bpy.context.scene.collection.children.link(collection)
+    model_origins[collection.name] = (0, 0, 0)
+bpy.context.scene.frame_set(1)
 depsgraph = bpy.context.evaluated_depsgraph_get()
 vertices = bytearray()
 indices = array("I")
@@ -91,4 +115,3 @@ with (root/"public"/"ship-props.mesh").open("wb") as out:
     out.write(vertices)
     out.write(indices.tobytes())
 print(f"Exported {len(models)} models with {len(indices) // 3} triangles")
-

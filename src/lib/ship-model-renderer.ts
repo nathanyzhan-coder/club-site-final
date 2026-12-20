@@ -9,15 +9,19 @@ uniform vec2 forward;
 uniform vec3 instancePosition;
 uniform vec2 modelScale;
 uniform vec2 modelRotation;
+uniform vec3 suitAccent;
+uniform float horizonShift;
 uniform vec2 viewport;
 out vec3 worldNormal;
 out vec3 worldPosition;
 out vec3 baseColor;
 out vec2 material;
+out vec2 displayUV;
 
 void main() {
   mat2 rotation = mat2(modelRotation.x, modelRotation.y, -modelRotation.y, modelRotation.x);
   vec3 world = position * vec3(modelScale.x, 1.0, modelScale.y) / 8192.0;
+  displayUV = vec2(.5 - position.x / (8192.0 * 1.6), (1.05 - world.z) / .9);
   world = vec3(rotation * world.xy, world.z) + instancePosition;
   vec3 delta = world - eye;
   float depth = dot(delta.xy, forward);
@@ -26,9 +30,12 @@ void main() {
   const float farPlane = 45.0;
   float clipDepth = ((farPlane + nearPlane) * depth - 2.0 * nearPlane * farPlane) / (farPlane - nearPlane);
   gl_Position = vec4(2.8 * viewport.y / viewport.x * right, 2.0 * delta.z, clipDepth, depth);
+  gl_Position.y += horizonShift * depth;
   worldPosition = world;
   worldNormal = vec3(rotation * (normal.xy / vec2(modelScale.x, 1.0)), normal.z / modelScale.y);
-  baseColor = color;
+  // Only replace the forearm's orange trim. Keep its fabric, metal and emissive display.
+  bool trim = distance(color, vec3(208., 119., 75.) / 255.) < .002;
+  baseColor = suitAccent.r >= 0. && trim ? suitAccent : color;
   material = surface;
 }`;
 
@@ -37,7 +44,12 @@ precision highp float;
 uniform vec3 eye;
 uniform vec2 viewport;
 uniform highp sampler2D sceneDepth;
+uniform sampler2D television;
+uniform bool isDisplay;
+in vec2 displayUV;
 uniform bool glass;
+uniform vec3 coreCenter;
+uniform float phase;
 in vec3 worldNormal;
 in vec3 worldPosition;
 in vec3 baseColor;
@@ -48,9 +60,25 @@ void main() {
   float depth = 1.0 / gl_FragCoord.w;
   ivec2 cell = ivec2(int(gl_FragCoord.x) / 2, int(viewport.y - gl_FragCoord.y));
   if (depth > texelFetch(sceneDepth, cell, 0).r + 0.024) discard;
+  if (isDisplay) {
+    pixel = vec4(texture(television, displayUV).rgb, 1.);
+    return;
+  }
 
   vec3 view = normalize(eye - worldPosition);
   vec3 normal = normalize(worldNormal);
+  if (phase >= 0.0 && material.x > .4) {
+    vec3 p = worldPosition - coreCenter;
+    float a = atan(p.y, p.x);
+    bool tube = length(p.xy) > .5;
+    float wave = sin(p.z * 24.0 - phase * 3.0 + a * 4.0 + sin(a * 5.0 + phase) * 1.5);
+    float swirl = cos(a * 7.0 - p.z * 17.0 + phase * 2.0 + wave);
+    float arc = tube ? pow(.5 + .5 * cos(p.x * 23.0 - phase * 7.0), 4.0)
+                     : pow(.5 + .5 * sin(3.0 * wave + swirl), 3.0);
+    vec3 glow = tube ? baseColor : mix(vec3(.26,.09,.83), vec3(.03,.87,1.), .5 + .5 * swirl);
+    pixel = vec4(mix(glow * (.68 + .28 * arc), vec3(.88,1.,1.), arc * .89), 1.);
+    return;
+  }
   if (glass) {
     float facing = dot(view, normal);
     if (facing < 0.0) discard;
@@ -132,13 +160,25 @@ export async function loadShipModelRenderer(url: string) {
   gl.vertexAttribPointer(3, 2, gl.UNSIGNED_BYTE, true, vertexStride, 12);
   for (let location = 0; location < 4; location++) gl.enableVertexAttribArray(location);
 
+  const horizonUniform = gl.getUniformLocation(program, 'horizonShift');
+  const accentUniform = gl.getUniformLocation(program, 'suitAccent');
   const eyeUniform = gl.getUniformLocation(program, 'eye');
   const forwardUniform = gl.getUniformLocation(program, 'forward');
   const instanceUniform = gl.getUniformLocation(program, 'instancePosition');
   const scaleUniform = gl.getUniformLocation(program, 'modelScale');
   const rotationUniform = gl.getUniformLocation(program, 'modelRotation');
   const viewportUniform = gl.getUniformLocation(program, 'viewport');
+  const phaseUniform = gl.getUniformLocation(program, 'phase');
+  const coreUniform = gl.getUniformLocation(program, 'coreCenter');
   const glassUniform = gl.getUniformLocation(program, 'glass');
+  const displayUniform = gl.getUniformLocation(program, 'isDisplay');
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.uniform1i(gl.getUniformLocation(program,'television'),1);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -155,8 +195,13 @@ export async function loadShipModelRenderer(url: string) {
   return {
     available: () => !gl.isContextLost(),
     hasMesh: (name: string) => Object.hasOwn(models, name),
-    draw(width: number, height: number, depth: Float32Array, x: number, y: number, z: number, heading: number, instances: ShipModel[]) {
+    draw(width: number, height: number, depth: Float32Array, x: number, y: number, z: number, heading: number, instances: ShipModel[], suitAccent?: number[], horizon = height / 2, screen?: HTMLCanvasElement) {
       if (gl.isContextLost()) return;
+      if(screen){
+        gl.activeTexture(gl.TEXTURE1);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,screen);
+        gl.activeTexture(gl.TEXTURE0);
+      }
       const columns = Math.ceil(width / 2);
       if (width !== canvas.width || height !== canvas.height) {
         canvas.width = width;
@@ -172,18 +217,29 @@ export async function loadShipModelRenderer(url: string) {
       }
       const forwardX = Math.cos(heading);
       const forwardY = Math.sin(heading);
+      gl.uniform1f(horizonUniform, 1 - 2 * horizon / height);
+      if (suitAccent) gl.uniform3fv(accentUniform, suitAccent);
+      else gl.uniform3f(accentUniform, -1, -1, -1);
       gl.uniform3f(eyeUniform, x, y, z);
       gl.uniform2f(forwardUniform, forwardX, forwardY);
       gl.uniform2f(viewportUniform, width, height);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const panes: { instance: ShipModel; depth: number }[] = [];
+      gl.uniform1f(phaseUniform, -1);
       function drawInstance(instance: ShipModel) {
+        gl.uniform1i(displayUniform, instance.mesh==='Lounge screen'?1:0);
+        const core = instance.mesh === 'Plasma reactor';
+        if (core) {
+          gl.uniform1f(phaseUniform, (performance.now() / 1000) % (Math.PI * 200));
+          gl.uniform3f(coreUniform, instance.x, instance.y, 0);
+        }
         const mesh = models[instance.mesh];
         gl.uniform3f(instanceUniform, instance.x, instance.y, instance.z ?? 0);
         const angle = instance.rotation ?? (instance.flipped ? Math.PI : 0);
         gl.uniform2f(rotationUniform, Math.cos(angle), Math.sin(angle));
         gl.uniform2f(scaleUniform, instance.widthScale ?? 1, instance.heightScale ?? 1);
         gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, mesh.start * 4);
+        if (core) gl.uniform1f(phaseUniform, -1);
       }
       gl.uniform1i(glassUniform, 0);
       for (const instance of instances) {
